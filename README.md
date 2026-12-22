@@ -2,7 +2,7 @@
 
 # SlopeForge
 
-**Slope stability in the browser, drawn like a site-investigation section.**
+**Slope stability in the browser, drawn like a geological survey map.**
 
 Draw a slope and its soil strata, set the water table, and find the critical slip circle and its
 factor of safety by the method of slices — with every slice, every force and every step of
@@ -36,7 +36,7 @@ It is the third tool in a set with [FrameForge](https://github.com/WruceBayne29/
 
 - Ground surface and layer boundaries as polylines: drag points, double-click a line to add one,
   double-click a point (or press Delete) to remove it, nudge with the arrow keys, snap to a grid
-- Strata in a table laid out like a **borehole log**: hatch, description, γ, γsat, c′, φ′
+- Strata listed like the **key of a geological map**: hatch and earth colour, description, γ, γsat, c′, φ′
 - Groundwater as a **phreatic line** you drag, or as a pore pressure ratio **r<sub>u</sub>**;
   water standing in front of a slope is carried as a surface load
 - Strip **surcharges**, a pseudo-static **seismic coefficient** and a water-filled **tension crack**
@@ -55,7 +55,11 @@ It is the third tool in a set with [FrameForge](https://github.com/WruceBayne29/
 **Results**
 
 - The critical circle drawn on the section with its slices, and a **contour map of F** over the
-  grid of trial centres
+  grid of trial centres, drawn as a topographic map: brown contours, heavier index contours and a
+  relief tint that darkens where F is lowest
+- A plan inset with a north arrow and the section line A–A′, a scale bar and a section label
+- The factor of safety as a large rolling figure on a map-style scale bar, with the verdict in words
+- A **light map** and a **night map** theme; on a phone the inputs open in a bottom sheet
 - Place a **trial circle** of your own and drag its centre and radius
 - **Slice table**, the **working** written out as a hand calculation, the **forces on any slice**,
   **Fellenius against Bishop** (normal stress, shear strength, the iteration, both searches), and
@@ -73,6 +77,19 @@ It is the third tool in a set with [FrameForge](https://github.com/WruceBayne29/
 | Forces on a slice | Sensitivity |
 | ![First page of the PDF report](docs/screenshots/pdf.png) | ![SlopeForge on a phone](docs/screenshots/mobile.png) |
 | PDF report | On a phone |
+| ![The night map theme](docs/screenshots/night.png) | ![A hand-placed trial circle](docs/screenshots/trial-circle.png) |
+| Night map | A trial circle beside the critical one |
+
+## Look
+
+SlopeForge is drawn as a topographic and geological survey sheet: cool map paper, green-black ink,
+contour brown, river blue for water and pore pressure, earth ochres for soils and slate for rock,
+each stratum carrying a hatch as well as a colour so it never depends on colour alone. Lettering is
+Fira Sans, a humanist sans like the lettering on survey maps, with tabular figures. The interface
+uses [Base UI](https://base-ui.com) primitives (dialog, menu, tabs, tooltips, selects, the phone
+bottom sheet), [Sonner](https://sonner.emilkowal.ski) for notices and
+[NumberFlow](https://number-flow.barvian.me) for the factor of safety; all motion respects
+`prefers-reduced-motion`. The reasoning is in [DECISIONS.md](DECISIONS.md) (calls 16–28).
 
 ## How it works
 
@@ -138,7 +155,7 @@ Headline results, Bishop's simplified method with a full search:
 ```mermaid
 flowchart LR
   subgraph ui["src/ui — React"]
-    log["Borehole log<br/>soils, water, loads"]
+    log["Legend<br/>strata, water, loads"]
     section["Section drawing (SVG)<br/>drag points, trial circle"]
     results["Results, slice table,<br/>working, charts"]
   end
@@ -184,6 +201,8 @@ npm run check        # lint, format, tests, build
 npm run coverage     # coverage, with thresholds on src/engine
 npm run validation   # regenerate VALIDATION.md
 npm run e2e          # Playwright end-to-end checks against the live site
+npm run e2e -- local # the same checks against a production preview of dist/
+npm run screenshots  # regenerate docs/screenshots and the GIF from dist/
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is arranged and the rules for tests.

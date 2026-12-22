@@ -123,3 +123,25 @@ nine-pass process was run. Features, content and the order of sections are kept.
     tint is smooth and costs one element instead of hundreds of rectangles.
 22. **Theme** follows `prefers-color-scheme` on the first visit, can be switched in the masthead,
     and is remembered. An inline script sets it before the first paint, so there is no flash.
+23. **The phone layout puts the legend in a bottom sheet** (Base UI Drawer, swipe down to close)
+    opened from a sticky bar that also shows F, so the drawing and the answer come first.
+24. **File actions are grouped in a File menu** (open, save as JSON); Share link and PDF report
+    stay as buttons, the PDF as the one primary action. Undo, redo, the theme and About are icon
+    buttons with tooltips that show their keys.
+25. **γsat moved under γ** in the strata key, so the hatch select has room and the two unit
+    weights read as a pair.
+26. **The PDF keeps jsPDF's built-in Helvetica** rather than embedding Fira Sans (about 150 kB
+    more per weight). It takes the map palette instead: sentence-case headings in survey green
+    over a contour-brown rule, a keylined title cartouche on map paper, no Courier. The drawing in
+    it is rasterised from an SVG image, where web fonts do not load, so its lettering falls back
+    to the system sans.
+27. **Motion** (review-animations): one ease-out curve `cubic-bezier(0.23, 1, 0.32, 1)`; 150 ms for
+    hover and popups scaling from their trigger, 125 ms tooltips that open instantly after the
+    first, 200 ms dialog, 400 ms bottom sheet on the iOS drawer curve, 280 ms NumberFlow and 240 ms
+    gauge pointer, both interruptible. Press feedback is `scale(0.97)`. Hovers are gated to fine
+    pointers. The tour frame used to animate left/top/width/height; that transition was removed.
+    Under `prefers-reduced-motion` movement is dropped and only colour and opacity change, and
+    NumberFlow switches to plain swaps. Layout shift (fix-layout-shift): fallback font faces with
+    Fira's metrics, fixed-width tabular figures, fixed drawing height, select triggers of fixed
+    width.
+28. **Icons are lucide**, one size (16 px) and one stroke (1.5), in the text colour.
