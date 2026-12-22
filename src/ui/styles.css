@@ -1,3 +1,22 @@
+/* Fallback faces with Fira Sans metrics, so text does not reflow when the web font arrives. */
+@font-face {
+  font-family: 'Fira Sans Fallback';
+  src: local('Arial');
+  size-adjust: 104%;
+  ascent-override: 90%;
+  descent-override: 25.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Fira Sans Condensed Fallback';
+  src: local('Arial Narrow'), local('Arial');
+  size-adjust: 92%;
+  ascent-override: 101%;
+  descent-override: 28.5%;
+  line-gap-override: 0%;
+}
+
 /* SlopeForge — a topographic and geological survey sheet.
    Cool map paper, green-black ink, contour brown, river blue, earth ochres and slate.
    Chrome stays quiet; colour lives in the section drawing and the factor-of-safety scale.
@@ -25,8 +44,8 @@
   --ok: #2f6b4c;
   --shadow: 0 1px 2px rgba(23, 34, 29, 0.06);
   --float: 0 8px 24px rgba(23, 34, 29, 0.12), 0 1px 2px rgba(23, 34, 29, 0.08);
-  --sans: 'Fira Sans', 'Segoe UI', system-ui, sans-serif;
-  --cond: 'Fira Sans Condensed', 'Fira Sans', 'Arial Narrow', sans-serif;
+  --sans: 'Fira Sans', 'Fira Sans Fallback', system-ui, sans-serif;
+  --cond: 'Fira Sans Condensed', 'Fira Sans Condensed Fallback', 'Arial Narrow', sans-serif;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --r-control: 6px;
@@ -146,7 +165,8 @@ sub {
 
 .btn.primary,
 button.on,
-button.solid {
+button.solid,
+.panel button.on:not(.icon) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
@@ -167,6 +187,7 @@ button.solid {
 
   .btn.primary:hover:not(:disabled),
   button.on:hover:not(:disabled),
+  .panel button.on:not(.icon):hover:not(:disabled),
   button.solid:hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent) 88%, var(--ink));
   }
@@ -1522,11 +1543,6 @@ kbd {
   border-radius: 10px;
   box-shadow: 0 0 0 9999px rgba(12, 18, 15, 0.42);
   pointer-events: none;
-  transition:
-    left 300ms var(--ease),
-    top 300ms var(--ease),
-    width 300ms var(--ease),
-    height 300ms var(--ease);
 }
 
 .tour-card.note {
@@ -1769,8 +1785,7 @@ kbd {
     animation: none !important;
   }
 
-  .tab-indicator,
-  .tour-frame {
+  .tab-indicator {
     transition: none !important;
   }
 }

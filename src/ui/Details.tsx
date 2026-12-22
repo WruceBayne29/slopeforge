@@ -511,7 +511,7 @@ export function Compare({
           <LineChart
             title="Effective normal stress on the base"
             series={stress}
-            xLabel="CHAINAGE (m)"
+            xLabel="Chainage (m)"
             yLabel="σ′n = N′ / l (kPa)"
             width={400}
             height={250}
@@ -522,7 +522,7 @@ export function Compare({
           <LineChart
             title="Shear strength along the base"
             series={strength}
-            xLabel="CHAINAGE (m)"
+            xLabel="Chainage (m)"
             yLabel="τf (kPa)"
             width={400}
             height={250}

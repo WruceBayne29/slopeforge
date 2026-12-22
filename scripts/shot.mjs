@@ -25,7 +25,8 @@ const settled = () =>
 await page.goto(server.url, { waitUntil: 'networkidle' });
 await settled();
 if (example) {
-  await page.selectOption('.actions select', example);
+  await page.locator('[data-select="Load an example"]').click();
+  await page.locator(`.popup-item[data-value="${example}"]`).click();
   await page.waitForTimeout(200);
   await settled();
 }
