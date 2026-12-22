@@ -20,7 +20,10 @@ function check(name, condition, detail = '') {
   console.log(`${condition ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  (${detail})` : ''}`);
 }
 
-const browser = await chromium.launch();
+// CHROMIUM_PATH points at a preinstalled browser when Playwright's own download is not present.
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+);
 const context = await browser.newContext({
   viewport: { width: 1500, height: 950 },
   acceptDownloads: true,
@@ -44,8 +47,14 @@ const setField = async (label, value) => {
   await input.press('Enter');
   await settle();
 };
+// Base UI select: open the trigger, then pick the option by its value.
+const choose = async (label, value, p = page) => {
+  await p.locator(`[data-select="${label}"]`).click();
+  await p.locator(`.popup-item[data-value="${value}"]`).click();
+  await p.waitForSelector('.popup', { state: 'detached' }).catch(() => {});
+};
 const example = async (id) => {
-  await page.selectOption('.actions select', id);
+  await choose('Load an example', id);
   await settle();
 };
 const tab = async (label) => {
@@ -53,11 +62,13 @@ const tab = async (label) => {
   await settle();
 };
 const button = (label) => page.locator('button', { hasText: label }).first();
+const named = (label) => page.getByRole('button', { name: label, exact: true }).first();
 const centre = async (locator) => {
   const box = await locator.boundingBox();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-const toast = () => page.locator('.toast').last().textContent();
+// Sonner puts the newest toast first.
+const toast = () => page.locator('[data-sonner-toast][data-index="0"]').textContent();
 
 try {
   // ---- 1. First visit: the tour ----
@@ -69,12 +80,12 @@ try {
     (await page.locator('.tour-card h2').textContent()) === 'The section',
   );
   let steps = 1;
-  while ((await page.locator('.tour-card button.solid').textContent()) === 'Next') {
-    await page.locator('.tour-card button.solid').click();
+  while ((await page.locator('.tour-card button.primary').textContent()) === 'Next') {
+    await page.locator('.tour-card button.primary').click();
     steps++;
   }
   check('the tour has five stops', steps === 5, `${steps}`);
-  await page.locator('.tour-card button.solid').click();
+  await page.locator('.tour-card button.primary').click();
   check('the tour closes', (await page.locator('.tour-card').count()) === 0);
   await page.reload({ waitUntil: 'networkidle' });
   await settle();
@@ -113,12 +124,25 @@ try {
   );
   check(
     'the drawing carries a title block and a scale bar',
-    (await page.locator('svg.section .title-block').textContent()).includes(
-      'GEOTECHNICAL SECTION',
-    ) && (await page.locator('svg.section .scale-bar rect').count()) === 4,
+    (await page.locator('svg.section .title-block').textContent()).includes('Section A–A′') &&
+      (await page.locator('svg.section .scale-bar rect').count()) === 4,
   );
   check(
-    'the borehole log lists the strata',
+    'the plan inset carries a north arrow and the section line',
+    (await page.locator('svg.section .plan-inset .north-arrow').count()) === 1 &&
+      (await page.locator('svg.section .plan-inset line').count()) >= 3,
+  );
+  check(
+    'the F map is drawn as a contour map with index contours and relief shading',
+    (await page.locator('svg.section .contour.index').count()) >= 1 &&
+      (await page.locator('svg.section image.relief').count()) === 1,
+  );
+  check(
+    'the factor of safety rolls with NumberFlow',
+    (await page.locator('.fos.lead number-flow-react').count()) === 1,
+  );
+  check(
+    'the legend lists the strata',
     (await page.locator('.borehole tbody tr').count()) === 3 &&
       (await page.locator('.borehole td.legend svg').count()) === 3,
   );
@@ -155,13 +179,13 @@ try {
   await setField('Stratum 2 cohesion', 30);
   const stronger = await fos();
   check('raising cohesion raises F', stronger > before, `${before} -> ${stronger}`);
-  await button('Undo').click();
+  await named('Undo').click();
   await settle();
   check(
     'undo restores the value and the result',
     (await field('Stratum 2 cohesion').inputValue()) === '14' && (await fos()) === before,
   );
-  await button('Redo').click();
+  await named('Redo').click();
   await settle();
   check('redo re-applies it', (await fos()) === stronger);
   await page.keyboard.press('Control+z');
@@ -169,9 +193,9 @@ try {
   check('Ctrl+Z undoes', (await fos()) === before);
   await setField('Stratum 1 friction angle', 20);
   check('lowering friction lowers F', (await fos()) < before);
-  await button('Undo').click();
+  await named('Undo').click();
   await settle();
-  await button('+ Add stratum below').click();
+  await button('Add stratum below').click();
   await settle();
   check(
     'a stratum can be added',
@@ -181,14 +205,14 @@ try {
   await page.locator('button[aria-label="Remove stratum 4"]').click();
   await settle();
   check('and removed again', (await page.locator('.borehole tbody tr').count()) === 3);
-  await page.selectOption('select[aria-label="Stratum 1 hatch"]', 'gravel');
+  await choose('Stratum 1 hatch', 'gravel');
   check(
     'the hatch of a stratum can be changed',
     (
       (await page.locator('svg.section polygon.stratum').first().getAttribute('fill')) ?? ''
     ).endsWith('gravel)'),
   );
-  await button('Undo').click();
+  await named('Undo').click();
 
   // ---- 5. Impossible input ----
   await setField('Firm base level', 40);
@@ -205,7 +229,7 @@ try {
       'unit weight must be greater than zero',
     ),
   );
-  await button('Undo').click();
+  await named('Undo').click();
   await settle();
 
   // ---- 6. Groundwater ----
@@ -232,7 +256,7 @@ try {
   await example('hillside');
 
   // ---- 7. Loads ----
-  await button('+ Add surcharge').click();
+  await button('Add surcharge').click();
   await settle();
   check('a surcharge is drawn', (await page.locator('svg.section .surcharge').count()) === 1);
   await setField('Surcharge 1 load', 80);
@@ -298,7 +322,7 @@ try {
   check('dragging a ground point moves it', moved > 32, `RL 32 -> ${moved}`);
   check('dragged points snap to the grid', Math.abs(moved * 2 - Math.round(moved * 2)) < 1e-9);
   check('the result follows the new geometry', (await fos()) !== before);
-  await button('Undo').click();
+  await named('Undo').click();
   await settle();
   check('a whole drag is one undo step', (await rl()) === '32' && (await fos()) === before);
 
@@ -314,7 +338,7 @@ try {
     (await fos()) < before,
     `${before} -> ${await fos()}`,
   );
-  await button('Undo').click();
+  await named('Undo').click();
   await settle();
 
   // ---- 10. Adding and deleting points ----
@@ -422,12 +446,12 @@ try {
   await tab('Slice forces');
   check(
     'the forces on the picked slice are drawn',
-    (await page.locator('.fbd svg').textContent()).includes('SLICE 10 OF'),
+    (await page.locator('.fbd svg').textContent()).includes('Slice 10 of'),
   );
   await button('Next →').click();
   check(
     'the next slice can be stepped to',
-    (await page.locator('.fbd svg').textContent()).includes('SLICE 11 OF'),
+    (await page.locator('.fbd svg').textContent()).includes('Slice 11 of'),
   );
   await tab('Fellenius vs Bishop');
   await page.waitForFunction(
@@ -480,12 +504,34 @@ try {
       (await page.locator('.note h2').textContent()) === 'About SlopeForge',
   );
   await page.keyboard.press('Escape');
+  await page.waitForSelector('.note', { state: 'detached', timeout: 3000 }).catch(() => {});
   check('Escape closes it', (await page.locator('.note').count()) === 0);
+
+  // ---- 13b. Night map ----
+  await named('Night map').click();
+  check(
+    'the night map theme can be switched on',
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === 'night',
+  );
+  check(
+    'the drawing is redrawn in the night palette',
+    (await page.locator('svg.section > rect').first().getAttribute('fill')) === '#18201d',
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await settle();
+  check(
+    'the theme is remembered',
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === 'night',
+  );
 
   // ---- 14. Save, open, share, PDF ----
   await page.locator('input[aria-label="Section title"]').fill('E2E hillside');
   await page.locator('input[aria-label="Section title"]').press('Enter');
-  const [saved] = await Promise.all([page.waitForEvent('download'), button('Save').click()]);
+  await named('File').click();
+  const [saved] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: /Save as JSON/ }).click(),
+  ]);
   const savedPath = join(tmp, 'saved.json');
   await saved.saveAs(savedPath);
   const json = JSON.parse(readFileSync(savedPath, 'utf8'));
@@ -518,7 +564,7 @@ try {
     '{"format":"slopeforge-project","model":{"ground":[{"x":0,"y":0}],"soils":[]}}',
   );
   await page.setInputFiles('input[type="file"]', badPath);
-  await page.waitForSelector('.toast.error');
+  await page.waitForSelector('[data-sonner-toast].toast.error');
   check('a broken file is refused with a reason', (await toast()).includes('soils'), await toast());
   check(
     'and the open section is left alone',
@@ -558,6 +604,10 @@ try {
     `${Math.round(bytes.length / 1024)} kB`,
   );
   check(
+    'the screen stays on the night map after the PDF (the figure is drawn light)',
+    (await page.locator('svg.section > rect').first().getAttribute('fill')) === '#18201d',
+  );
+  check(
     'the PDF is named after the section',
     pdf.suggestedFilename() === 'reopened-section-stability.pdf',
     pdf.suggestedFilename(),
@@ -581,6 +631,17 @@ try {
     'the drawing and the result are shown on a phone',
     (await mobile.locator('svg.section').isVisible()) && (await fos('bishop', mobile)) > 1,
   );
+  await mobile.getByRole('button', { name: 'Strata and loads' }).click();
+  await mobile.waitForSelector('.sheet-popup .borehole');
+  check(
+    'on a phone the strata open in a bottom sheet',
+    (await mobile.locator('.sheet-popup .borehole tbody tr').count()) === 3,
+  );
+  await mobile.keyboard.press('Escape');
+  await mobile
+    .waitForSelector('.sheet-popup', { state: 'detached', timeout: 3000 })
+    .catch(() => {});
+  check('the bottom sheet closes', (await mobile.locator('.sheet-popup').count()) === 0);
   await phone.close();
 
   // ---- 16. Clean console ----

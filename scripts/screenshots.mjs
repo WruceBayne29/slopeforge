@@ -14,7 +14,9 @@ const server = process.argv[2] ? null : await serveDist();
 const url = process.argv[2] ?? server.url;
 const out = 'docs/screenshots';
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+);
 
 const settle = async (page) => {
   await page.waitForTimeout(150);

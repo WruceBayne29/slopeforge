@@ -7,7 +7,9 @@ import { serveDist } from './serve.mjs';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [out = 'shot.png', w = '1500', h = '950', example = '', tab = ''] = args;
 const server = await serveDist();
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+);
 const page = await browser.newPage({
   viewport: { width: Number(w), height: Number(h) },
   deviceScaleFactor: 1,

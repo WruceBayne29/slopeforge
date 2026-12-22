@@ -51,7 +51,12 @@ export function MapSelect<T extends string>({
           <Select.Popup className="popup" aria-label={label}>
             <Select.List>
               {options.map((o) => (
-                <Select.Item key={o.value} value={o.value} className="popup-item">
+                <Select.Item
+                  key={o.value}
+                  value={o.value}
+                  className="popup-item"
+                  data-value={o.value}
+                >
                   <Select.ItemIndicator>
                     <Check aria-hidden="true" strokeWidth={1.5} />
                   </Select.ItemIndicator>

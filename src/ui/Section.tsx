@@ -386,14 +386,14 @@ export function Section(props: SectionProps) {
   const frameBottom = view.plot.y + view.plot.h;
   const stripY = frameBottom + 44;
   const narrow = view.plot.w < NARROW;
-  const blockW = Math.min(240, view.plot.w);
+  const blockW = Math.min(220, view.plot.w);
   const barUnit = step / 2;
   const barPx = barUnit * view.scale;
   const trialCircle = settings.trial;
 
   // Plan inset: where the ground crosses each contour level, assuming it is uniform along strike.
   const plan = (() => {
-    const w = 150;
+    const w = 132;
     const ys = model.ground.map((p) => p.y);
     const low = Math.min(...ys);
     const high = Math.max(...ys);
@@ -950,10 +950,7 @@ export function Section(props: SectionProps) {
           </text>
         </g>
         {plan && !narrow && planX > view.plot.x + 4 * barPx + 36 && (
-          <g
-            className="plan-inset"
-            transform={`translate(${planX} ${stripY - 6})`}
-          >
+          <g className="plan-inset" transform={`translate(${planX} ${stripY - 6})`}>
             <title>
               Plan of the ground contours, assuming the slope is uniform along strike. The section
               line A–A′ crosses them.

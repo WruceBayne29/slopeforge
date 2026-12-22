@@ -283,6 +283,8 @@ input[type='radio'] {
 }
 
 .select-trigger > span:first-child {
+  flex: 1;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
