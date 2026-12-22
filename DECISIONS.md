@@ -51,3 +51,75 @@ Calls made autonomously while building, newest last.
     and force arrows to scale with one another, because real slices are often ten times taller
     than wide.
 15. **On phones the centre grid starts hidden** and the title block moves under the scale bar.
+
+## Redesign: topographic survey map (branch `design/survey-map`)
+
+Made without the owner, following `REDESIGN_BRIEF.md`. Method: the unslop skill
+(heydamir/unslop, CC BY 4.0, by Damir Sokolovsky) for audit → direction → passes, Emil
+Kowalski's `pick-ui-library` for libraries and `emil-design-eng`, `review-animations` and
+`fix-layout-shift` for the last polish pass.
+
+### Audit of the drawing-sheet look (before)
+
+- Uppercase, widely tracked labels everywhere: masthead, every panel heading, every button, tab,
+  table header, tag and the SVG lettering (`letter-spacing: 0.06–0.16em; text-transform:
+  uppercase`). The most visible AI tell, and also the RCForge look.
+- Uniform square boxes: every panel is the same full-width box with a 1 px black rule, every
+  button the same black-outlined rectangle, so nothing leads.
+- Black ink on white paper, thin rules, monospace figures in every number: a printed calculation
+  sheet, the same family as RCForge.
+- The factor of safety, the one answer, is set at the same weight as ten other figures; the
+  gauge is a small ruler.
+- Nine buttons in the masthead at equal weight (Undo, Redo, Open, Save, Share, PDF, ?) with no
+  grouping.
+- Hand-rolled toasts and dialog (no focus trap in the About note), native selects next to custom
+  segmented controls.
+- Spacing off the 4 px grid in places (3, 5, 7, 9, 11 px paddings).
+- No dark theme; colours of the drawing hard-coded in SVG attributes.
+
+Severity: heavy for this brief (type, colour, layout and identity all change), so the full
+nine-pass process was run. Features, content and the order of sections are kept.
+
+### Direction
+
+- **Product.** A browser tool that finds the factor of safety of a soil slope by the method of
+  slices, for engineering students and engineers checking a hand calculation.
+- **Character.** Surveyed, patient, legible.
+- **World.** A topographic and geological survey sheet: cool map paper, contour brown, river
+  blue, vegetation green, earth ochres, slate, and the neat keylined legend boxes of a printed map.
+- **Moments.** (1) The cross-section with the F-contour map drawn as a real topographic map:
+  brown contours with heavier index contours, labels set along the line and a soft hypsometric
+  tint under them. (2) The factor of safety as a graduated map scale bar with a pointer and a
+  large rolling figure.
+- **Signature.** The contour line. It appears in the logo, the F map, the plan inset beside the
+  section, and the gauge zones, and nowhere decorative.
+
+### Calls made
+
+16. **Palette.** Light: cool grey-green map paper (`#eef1ec` page, `#f9faf7` legend boxes) with
+    green-black ink; accent is survey green (`#2f6b4c`), used for the primary action, the
+    selection and the gauge pointer. Water `#1f68a6`, slip surface a map red `#b3322a` (faults
+    are red on geological maps). Strata: ochre sand, buff silt, brown clay, tan gravel, grey-brown
+    fill, slate rock, dark peat, each still carrying its hatch. Night: a muted night-map
+    (`#121816` page) with the same hues lifted and desaturated. All text pairs checked to WCAG AA.
+17. **Type.** Fira Sans for the interface and Fira Sans Condensed for map lettering on the
+    drawing, both with tabular figures. Fira is a humanist sans close to the lettering on survey
+    maps; it is not a serif (RCForge) and not a mono. JetBrains Mono and Barlow are removed.
+    Sentence case everywhere; the only italics are water labels, because maps letter hydrography
+    in italic (a convention, not emphasis).
+18. **Libraries** (pick-ui-library): Base UI (`@base-ui/react`) for the dialog, menu, tabs,
+    tooltips, selects and the phone bottom sheet; Sonner for toasts; NumberFlow for the factor of
+    safety. The brief named Vaul for bottom sheets, but pick-ui-library recommends Base UI's
+    Drawer, and Base UI is already the primitive library here, so one dependency covers both and
+    Vaul is not added. No shadcn, no effect libraries.
+19. **Drawing colours come from a palette object, not CSS variables**, so the SVG can still be
+    rasterised for the PDF. The PDF figure is always drawn with the light palette: the export
+    switches the palette synchronously, clones the SVG and switches back before the next paint.
+20. **North arrow.** A cross-section has no north, so the north arrow lives on a small plan inset
+    beside the section: contours of the ground surface derived from the profile, assuming the
+    slope is uniform along strike, with the section line A–A′ across them. The assumption is
+    printed under the inset. The section ends are lettered A and A′ on the drawing.
+21. **F-map relief shading** is a 1-pixel-per-centre image scaled with bilinear smoothing, so the
+    tint is smooth and costs one element instead of hundreds of rectangles.
+22. **Theme** follows `prefers-color-scheme` on the first visit, can be switched in the masthead,
+    and is remembered. An inline script sets it before the first paint, so there is no flash.
