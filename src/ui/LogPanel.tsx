@@ -11,6 +11,8 @@ import {
 import type { LineRef } from '../model/edit';
 import { cloneModel, LIMITS } from '../model/project';
 import type { Settings } from '../model/project';
+import { Plus, X } from 'lucide-react';
+import { MapSelect } from './controls';
 import { NumberField, TextField } from './fields';
 import { PATTERNS, Swatch } from './hatch';
 import type { Selection } from './Section';
@@ -31,7 +33,7 @@ const lineName = (line: LineRef): string =>
       ? 'Water table'
       : `Boundary ${line.index + 1}`;
 
-/** The input side: strata laid out like a borehole log, then water, loads and analysis settings. */
+/** The input side, set out like the key of a geological map: strata, water, loads, search. */
 export function LogPanel({ model, settings, selection, onSelect, onModel, onSettings }: Props) {
   const change = (edit: (m: SlopeModel) => void): void => {
     const next = cloneModel(model);
@@ -57,8 +59,8 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
     <aside className="log" data-tour="log">
       <section className="panel strata">
         <header>
-          <h2>Borehole log</h2>
-          <span className="tag">Strata, top down</span>
+          <h2>Strata</h2>
+          <span className="tag">Top down</span>
         </header>
         <table className="borehole">
           <thead>
@@ -81,7 +83,7 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
             {model.soils.map((soil, i) => (
               <tr key={soil.id} className="stratum-row">
                 <td className="legend">
-                  <Swatch pattern={soil.pattern} width={46} height={54} />
+                  <Swatch pattern={soil.pattern} width={36} height={48} />
                 </td>
                 <td className="desc">
                   <TextField
@@ -90,35 +92,13 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
                     onChange={(name) => onModel(updateSoil(model, i, { name }))}
                   />
                   <div className="sub">
-                    <select
-                      aria-label={`Stratum ${i + 1} hatch`}
+                    <MapSelect<Pattern>
+                      compact
+                      label={`Stratum ${i + 1} hatch`}
                       value={soil.pattern}
-                      onChange={(e) =>
-                        onModel(updateSoil(model, i, { pattern: e.target.value as Pattern }))
-                      }
-                    >
-                      {PATTERNS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    <label title="Saturated unit weight used below the water table (blank = same as γ)">
-                      <span>
-                        γ<sub>sat</sub>
-                      </span>
-                      <NumberField
-                        label={`Stratum ${i + 1} saturated unit weight`}
-                        value={soil.gammaSat ?? NaN}
-                        min={0}
-                        decimals={2}
-                        onChange={(gammaSat) =>
-                          onModel(
-                            updateSoil(model, i, { gammaSat: gammaSat > 0 ? gammaSat : undefined }),
-                          )
-                        }
-                      />
-                    </label>
+                      options={PATTERNS.map((p) => ({ value: p.id, label: p.label }))}
+                      onChange={(pattern) => onModel(updateSoil(model, i, { pattern }))}
+                    />
                   </div>
                 </td>
                 <td>
@@ -129,6 +109,23 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
                     step={0.5}
                     onChange={(gamma) => onModel(updateSoil(model, i, { gamma }))}
                   />
+                  <label
+                    className="sat"
+                    title="Saturated unit weight used below the water table (blank = same as γ)"
+                  >
+                    <span className="unit">sat</span>
+                    <NumberField
+                      label={`Stratum ${i + 1} saturated unit weight`}
+                      value={soil.gammaSat ?? NaN}
+                      min={0}
+                      decimals={2}
+                      onChange={(gammaSat) =>
+                        onModel(
+                          updateSoil(model, i, { gammaSat: gammaSat > 0 ? gammaSat : undefined }),
+                        )
+                      }
+                    />
+                  </label>
                 </td>
                 <td>
                   <NumberField
@@ -161,7 +158,7 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
                       if (next) onModel(next);
                     }}
                   >
-                    ×
+                    <X aria-hidden="true" strokeWidth={1.5} />
                   </button>
                 </td>
               </tr>
@@ -170,7 +167,8 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
         </table>
         <div className="row">
           <button type="button" onClick={() => onModel(addSoil(model))}>
-            + Add stratum below
+            <Plus aria-hidden="true" strokeWidth={1.5} />
+            Add stratum below
           </button>
           <label className="inline" title="No slip surface may pass below this level">
             Firm base RL
@@ -234,13 +232,16 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
         )}
         {model.water.kind === 'line' && (
           <p className="hint">
-            Drag the blue diamonds on the drawing. Pore pressure is γ<sub>w</sub> × depth below the
-            line; water standing above the ground loads the surface.
+            Drag the <span className="water-note">blue diamonds</span> on the drawing. Pore pressure
+            is γ<sub>w</sub> × depth below the line; water standing above the ground loads the
+            surface.
           </p>
         )}
         {model.water.kind !== 'none' && (
           <label className="inline">
-            γ<sub>w</sub>
+            <span>
+              γ<sub>w</sub>
+            </span>
             <NumberField
               label="Unit weight of water"
               value={model.gammaW}
@@ -289,7 +290,7 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
                 aria-label={`Remove surcharge ${i + 1}`}
                 onClick={() => change((m) => m.surcharges.splice(i, 1))}
               >
-                ×
+                <X aria-hidden="true" strokeWidth={1.5} />
               </button>
             </div>
           );
@@ -307,7 +308,8 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
               })
             }
           >
-            + Add surcharge
+            <Plus aria-hidden="true" strokeWidth={1.5} />
+            Add surcharge
           </button>
         </div>
         <label
@@ -446,17 +448,13 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
       <section className="panel coords">
         <header>
           <h2>Survey points</h2>
-          <select
-            aria-label="Line to edit"
-            value={lines.findIndex((l) => sameLine(l, activeLine))}
-            onChange={(e) => onSelect({ line: lines[Number(e.target.value)], index: 0 })}
-          >
-            {lines.map((l, i) => (
-              <option key={i} value={i}>
-                {lineName(l)}
-              </option>
-            ))}
-          </select>
+          <MapSelect
+            compact
+            label="Line to edit"
+            value={String(lines.findIndex((l) => sameLine(l, activeLine)))}
+            options={lines.map((l, i) => ({ value: String(i), label: lineName(l) }))}
+            onChange={(v) => onSelect({ line: lines[Number(v)], index: 0 })}
+          />
         </header>
         <table className="points">
           <thead>
@@ -500,7 +498,7 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
                       disabled={points.length <= (activeLine.kind === 'water' ? 1 : 2)}
                       onClick={() => setPoints(points.filter((_, k) => k !== i))}
                     >
-                      ×
+                      <X aria-hidden="true" strokeWidth={1.5} />
                     </button>
                   </td>
                 </tr>
@@ -520,7 +518,8 @@ export function LogPanel({ model, settings, selection, onSelect, onModel, onSett
               ]);
             }}
           >
-            + Add point at the end
+            <Plus aria-hidden="true" strokeWidth={1.5} />
+            Add point at the end
           </button>
           <span className="hint">{fix(points.length, 0)} points</span>
         </div>

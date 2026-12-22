@@ -1,10 +1,10 @@
 import { fix } from '../engine';
-import { INK, MUTED, SLIP } from './hatch';
+import { usePalette } from './palette';
 
 export interface Series {
   name: string;
   points: [number, number][];
-  /** 'solid' black, 'open' black with hollow markers, 'red'. */
+  /** 'solid' in the accent, 'open' dashed with hollow markers, 'red' for the slip colour. */
   style: 'solid' | 'open' | 'red';
 }
 
@@ -39,10 +39,10 @@ const decimalsFor = (ticks: number[]): number => {
   return step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
 };
 
-const MONO = "'JetBrains Mono', monospace";
-const SANS = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+const SANS = "'Fira Sans Condensed', 'Fira Sans', 'Arial Narrow', sans-serif";
+const MONO = SANS;
 
-/** A plain line chart drawn like a figure in a report: ruled frame, ticks outside, no colour fill. */
+/** A line chart on map paper: muted grid, ticks outside, the leading series in the accent. */
 export function LineChart({
   series,
   xLabel,
@@ -54,6 +54,10 @@ export function LineChart({
   yRange,
   title,
 }: Props) {
+  const pal = usePalette();
+  const INK = pal.ink;
+  const MUTED = pal.muted;
+  const SLIP = pal.slip;
   const all = series.flatMap((s) => s.points);
   if (all.length === 0) return null;
   const m = { l: 46, r: 12, t: title ? 22 : 10, b: 40 };
@@ -85,21 +89,13 @@ export function LineChart({
       role="img"
       aria-label={`${title ?? yLabel} against ${xLabel}`}
     >
-      <rect width={width} height={height} fill="#ffffff" />
+      <rect width={width} height={height} fill={pal.paper} />
       {title && (
-        <text
-          x={m.l}
-          y="13"
-          fontFamily={SANS}
-          fontSize="13"
-          fontWeight="600"
-          letterSpacing="1"
-          fill={INK}
-        >
+        <text x={m.l} y="13" fontFamily={SANS} fontSize="13" fontWeight="500" fill={INK}>
           {title}
         </text>
       )}
-      <g stroke="#eceeef">
+      <g stroke={pal.grid}>
         {xt.map((v) => (
           <line key={`x${v}`} x1={X(v)} y1={m.t} x2={X(v)} y2={m.t + h} />
         ))}
@@ -132,15 +128,15 @@ export function LineChart({
             y={Y(yMark) - 3}
             textAnchor="end"
             fontFamily={MONO}
-            fontSize="9"
+            fontSize="10.5"
             fill={SLIP}
           >
             F = {fix(yMark, 1)}
           </text>
         </g>
       )}
-      <rect x={m.l} y={m.t} width={w} height={h} fill="none" stroke={INK} />
-      <g fontFamily={MONO} fontSize="9.5" fill={INK} stroke={INK}>
+      <rect x={m.l} y={m.t} width={w} height={h} fill="none" stroke={pal.rule} />
+      <g fontFamily={MONO} fontSize="10.5" fill={pal.soft} stroke={pal.rule}>
         {xt.map((v) => (
           <g key={`tx${v}`}>
             <line x1={X(v)} y1={m.t + h} x2={X(v)} y2={m.t + h + 4} />
@@ -163,8 +159,7 @@ export function LineChart({
         y={height - 6}
         textAnchor="middle"
         fontFamily={SANS}
-        fontSize="11"
-        letterSpacing="0.8"
+        fontSize="11.5"
         fill={MUTED}
       >
         {xLabel}
@@ -173,14 +168,13 @@ export function LineChart({
         transform={`translate(11 ${m.t + h / 2}) rotate(-90)`}
         textAnchor="middle"
         fontFamily={SANS}
-        fontSize="11"
-        letterSpacing="0.8"
+        fontSize="11.5"
         fill={MUTED}
       >
         {yLabel}
       </text>
       {series.map((s) => {
-        const colour = s.style === 'red' ? SLIP : INK;
+        const colour = seriesColour(s.style, pal);
         return (
           <g key={s.name}>
             <polyline
@@ -198,7 +192,7 @@ export function LineChart({
                   y={Y(p[1]) - 2.5}
                   width="5"
                   height="5"
-                  fill={s.style === 'open' ? '#ffffff' : colour}
+                  fill={s.style === 'open' ? pal.paper : colour}
                   stroke={colour}
                 />
               ))}
@@ -209,7 +203,11 @@ export function LineChart({
   );
 }
 
+const seriesColour = (style: Series['style'], pal: ReturnType<typeof usePalette>): string =>
+  style === 'red' ? pal.slip : style === 'solid' ? pal.accent : pal.soft;
+
 export function ChartKey({ series }: { series: Series[] }) {
+  const pal = usePalette();
   return (
     <div className="chart-key">
       {series.map((s) => (
@@ -220,7 +218,7 @@ export function ChartKey({ series }: { series: Series[] }) {
               y1="5"
               x2="26"
               y2="5"
-              stroke={s.style === 'red' ? SLIP : INK}
+              stroke={seriesColour(s.style, pal)}
               strokeWidth="1.5"
               strokeDasharray={s.style === 'open' ? '5 3' : undefined}
             />
@@ -229,8 +227,8 @@ export function ChartKey({ series }: { series: Series[] }) {
               y="2.5"
               width="5"
               height="5"
-              fill={s.style === 'open' ? '#ffffff' : s.style === 'red' ? SLIP : INK}
-              stroke={s.style === 'red' ? SLIP : INK}
+              fill={s.style === 'open' ? pal.paper : seriesColour(s.style, pal)}
+              stroke={seriesColour(s.style, pal)}
             />
           </svg>
           {s.name}
