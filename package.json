@@ -22,13 +22,16 @@
     "validation": "WRITE_VALIDATION=1 vitest run tests/validation"
   },
   "dependencies": {
-    "@fontsource/barlow": "^5.2.0",
-    "@fontsource/barlow-condensed": "^5.2.0",
-    "@fontsource/jetbrains-mono": "^5.2.0",
+    "@base-ui/react": "^1.10.0",
+    "@fontsource/fira-sans": "^5.3.1",
+    "@fontsource/fira-sans-condensed": "^5.3.1",
+    "@number-flow/react": "^0.6.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
+    "lucide-react": "^1.95.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

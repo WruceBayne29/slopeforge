@@ -14,7 +14,9 @@ const server = process.argv[2] ? null : await serveDist();
 const url = process.argv[2] ?? server.url;
 const out = 'docs/screenshots';
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+);
 
 const settle = async (page) => {
   await page.waitForTimeout(150);
@@ -22,9 +24,10 @@ const settle = async (page) => {
   await page.waitForTimeout(120);
 };
 
-async function open(viewport = { width: 1440, height: 900 }, scale = 2) {
+async function open(viewport = { width: 1440, height: 900 }, scale = 2, colorScheme = 'light') {
   const context = await browser.newContext({
     viewport,
+    colorScheme,
     deviceScaleFactor: scale,
     acceptDownloads: true,
   });
@@ -36,7 +39,9 @@ async function open(viewport = { width: 1440, height: 900 }, scale = 2) {
   return page;
 }
 const example = async (page, id) => {
-  await page.selectOption('.actions select', id);
+  await page.locator('[data-select="Load an example"]').click();
+  await page.locator(`.popup-item[data-value="${id}"]`).click();
+  await page.waitForSelector('.popup', { state: 'detached' }).catch(() => {});
   await settle(page);
 };
 const tab = async (page, label) => {
@@ -62,6 +67,14 @@ for (const [id, name] of [
   const page = await open();
   await example(page, id);
   await shot(page, name);
+  await page.context().close();
+}
+
+// The night map.
+{
+  const page = await open({ width: 1440, height: 900 }, 2, 'dark');
+  await example(page, 'hillside');
+  await shot(page, 'night.png');
   await page.context().close();
 }
 
@@ -109,11 +122,12 @@ for (const [id, name] of [
 {
   const page = await open({ width: 390, height: 844 }, 3);
   await example(page, 'cutting');
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'mobile.png');
   await page.context().close();
 }
 
-// First page of the PDF report (rendered with macOS `sips` where available).
+// First page of the PDF report (rendered with macOS `sips` or poppler's `pdftoppm`).
 {
   const page = await open();
   await example(page, 'hillside');
@@ -133,7 +147,18 @@ for (const [id, name] of [
     );
     console.log(`wrote ${out}/pdf.png`);
   } catch {
-    console.log('skipped pdf.png (sips not available)');
+    try {
+      execFileSync(
+        'pdftoppm',
+        ['-png', '-r', '150', '-f', '1', '-l', '1', '-singlefile', pdf, join(out, 'pdf')],
+        {
+          stdio: 'ignore',
+        },
+      );
+      console.log(`wrote ${out}/pdf.png`);
+    } catch {
+      console.log('skipped pdf.png (neither sips nor pdftoppm is available)');
+    }
   }
   await page.context().close();
 }

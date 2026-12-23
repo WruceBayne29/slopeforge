@@ -13,7 +13,8 @@ import type {
 import { deletePoint, insertPoint, movePoint, sameLine, snapTo } from '../model/edit';
 import type { LineRef } from '../model/edit';
 import type { Settings } from '../model/project';
-import { HatchDefs, INK, MUTED, SLIP, WATER } from './hatch';
+import { HatchDefs } from './hatch';
+import { usePalette } from './palette';
 import { notify } from './toast';
 
 export interface Selection {
@@ -47,9 +48,10 @@ export interface SectionProps {
   svgRef?: Ref<SVGSVGElement>;
 }
 
-const SANS = "'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
-const MONO = "'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace";
-const MARGIN = { left: 58, right: 16, top: 16, bottom: 92 };
+/** Map lettering: a condensed humanist sans with tabular figures. */
+const SANS = "'Fira Sans Condensed', 'Fira Sans', 'Arial Narrow', sans-serif";
+const MONO = SANS;
+const MARGIN = { left: 58, right: 16, top: 16, bottom: 100 };
 /** Below this plot width the title block goes under the scale bar instead of beside it. */
 const NARROW = 520;
 const bottomMargin = (width: number): number =>
@@ -78,6 +80,11 @@ type Drag =
 /** The cross-section drawing: strata, water, the slip circle, the map of trial centres. */
 export function Section(props: SectionProps) {
   const { model, prepared, settings, search, critical, trial, showMap, selection } = props;
+  const pal = usePalette();
+  const INK = pal.ink;
+  const MUTED = pal.muted;
+  const SLIP = pal.slip;
+  const WATER = pal.water;
   const uid = useId().replace(/:/g, '');
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 900, h: 560 });
@@ -330,15 +337,83 @@ export function Section(props: SectionProps) {
     props.onSelect(null);
   };
 
+  // Index contours are drawn heavier, every half unit of F (or every 0.1 on a tight map).
+  const interval = levels.length > 1 ? Math.abs(levels[1].level - levels[0].level) : 0.1;
+  const indexStep = interval >= 0.1 - 1e-9 ? 0.5 : 0.1;
+  const indexLevel = (level: number): boolean =>
+    Math.abs(level / indexStep - Math.round(level / indexStep)) < 1e-6;
+
+  // Relief shading of the F map: one pixel per trial centre, smoothed by the browser.
+  const tint = useMemo(() => {
+    if (!search || search.xs.length < 2 || search.ys.length < 2) return null;
+    const flat = search.fos.flat().filter((v): v is number => v !== null);
+    if (flat.length < 4) return null;
+    const lo = Math.min(...flat);
+    const hi = Math.max(lo + 1e-6, Math.min(Math.max(...flat), lo + 1.5));
+    const nx = search.xs.length;
+    const ny = search.ys.length;
+    const canvas = document.createElement('canvas');
+    canvas.width = nx;
+    canvas.height = ny;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    const image = context.createImageData(nx, ny);
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const f = search.fos[j][i];
+        const at = ((ny - 1 - j) * nx + i) * 4;
+        if (f === null) continue;
+        const t = Math.sqrt(Math.min(1, (f - lo) / (hi - lo)));
+        for (let k = 0; k < 3; k++)
+          image.data[at + k] = Math.round(pal.tintLow[k] + t * (pal.tintHigh[k] - pal.tintLow[k]));
+        image.data[at + 3] = Math.round(255 * (0.5 - 0.3 * t));
+      }
+    }
+    context.putImageData(image, 0, 0);
+    const dx = (search.xs[nx - 1] - search.xs[0]) / (nx - 1);
+    const dy = (search.ys[ny - 1] - search.ys[0]) / (ny - 1);
+    return {
+      href: canvas.toDataURL('image/png'),
+      x0: search.xs[0] - dx / 2,
+      x1: search.xs[nx - 1] + dx / 2,
+      y0: search.ys[0] - dy / 2,
+      y1: search.ys[ny - 1] + dy / 2,
+    };
+  }, [search, pal]);
+
   const clip = `clip-${uid}`;
   const hatch = `hatch-${uid}`;
   const frameBottom = view.plot.y + view.plot.h;
   const stripY = frameBottom + 44;
   const narrow = view.plot.w < NARROW;
-  const blockW = Math.min(250, view.plot.w);
+  const blockW = Math.min(220, view.plot.w);
   const barUnit = step / 2;
   const barPx = barUnit * view.scale;
   const trialCircle = settings.trial;
+
+  // Plan inset: where the ground crosses each contour level, assuming it is uniform along strike.
+  const plan = (() => {
+    const w = 116;
+    const ys = model.ground.map((p) => p.y);
+    const low = Math.min(...ys);
+    const high = Math.max(...ys);
+    if (high - low < 1e-6 || xmax - xmin < 1e-6) return null;
+    const dz = niceStep((high - low) / 7);
+    const px = (x: number): number => 8 + ((x - xmin) / (xmax - xmin)) * (w - 38);
+    const out: { x: number; index: boolean }[] = [];
+    for (let z = Math.ceil(low / dz) * dz; z <= high + 1e-9; z += dz) {
+      for (let i = 0; i + 1 < model.ground.length; i++) {
+        const a = model.ground[i];
+        const b = model.ground[i + 1];
+        if ((a.y - z) * (b.y - z) < 0 || (b.y === z && b.y !== a.y)) {
+          const x = a.x + ((z - a.y) / (b.y - a.y)) * (b.x - a.x);
+          out.push({ x: px(x), index: Math.abs(z / (5 * dz) - Math.round(z / (5 * dz))) < 1e-6 });
+        }
+      }
+    }
+    return { w, contours: out };
+  })();
+  const planX = view.plot.x + view.plot.w - blockW - (plan?.w ?? 0) - 12;
 
   return (
     <div className="section-host" ref={host}>
@@ -361,16 +436,16 @@ export function Section(props: SectionProps) {
           props.onSelectSlice(null);
         }}
       >
-        <HatchDefs prefix={hatch} />
+        <HatchDefs prefix={hatch} palette={pal} />
         <defs>
           <clipPath id={clip}>
             <rect x={view.plot.x} y={view.plot.y} width={view.plot.w} height={view.plot.h} />
           </clipPath>
         </defs>
-        <rect width={size.w} height={size.h} fill="#ffffff" />
+        <rect width={size.w} height={size.h} fill={pal.paper} />
 
         {/* grid */}
-        <g stroke="#eceeef" strokeWidth="1">
+        <g stroke={pal.grid} strokeWidth="1">
           {xTicks.map((v) => (
             <line key={`gx${v}`} x1={X(v)} y1={view.plot.y} x2={X(v)} y2={frameBottom} />
           ))}
@@ -400,8 +475,8 @@ export function Section(props: SectionProps) {
             <polygon
               key={`pond${i}`}
               points={pts(poly)}
-              fill="#cfe1f3"
-              fillOpacity="0.75"
+              fill={pal.waterFill}
+              fillOpacity="0.85"
               stroke="none"
             />
           ))}
@@ -427,10 +502,19 @@ export function Section(props: SectionProps) {
               key={`bd${i}`}
               points={pts(b)}
               fill="none"
-              stroke="#3d4043"
+              stroke={pal.soft}
               strokeWidth="0.9"
             />
           ))}
+          <polyline
+            points={pts(model.ground)}
+            fill="none"
+            stroke={pal.turf}
+            strokeOpacity="0.45"
+            strokeWidth="5"
+            strokeLinejoin="round"
+            transform="translate(0 2.5)"
+          />
           <polyline
             className="ground-line"
             points={pts(model.ground)}
@@ -439,17 +523,23 @@ export function Section(props: SectionProps) {
             strokeWidth="1.8"
             strokeLinejoin="miter"
           />
-          {/* ground ticks, as on a survey section */}
-          <g stroke={INK} strokeWidth="0.7">
+          {/* turf: tufts of vegetation along the ground surface, as on a map */}
+          <g className="turf" stroke={pal.turf} strokeWidth="0.9" strokeLinecap="round">
             {model.ground.slice(0, -1).flatMap((p, i) => {
               const q = model.ground[i + 1];
               const len = Math.hypot(X(q.x) - X(p.x), Y(q.y) - Y(p.y));
-              const n = Math.floor(len / 16);
+              const n = Math.floor(len / 22);
               return Array.from({ length: n }, (_, k) => {
                 const t = (k + 0.5) / n;
                 const x = X(p.x) + t * (X(q.x) - X(p.x));
-                const y = Y(p.y) + t * (Y(q.y) - Y(p.y));
-                return <line key={`t${i}-${k}`} x1={x} y1={y} x2={x - 4} y2={y + 5} />;
+                const y = Y(p.y) + t * (Y(q.y) - Y(p.y)) - 1.2;
+                return (
+                  <path
+                    key={`t${i}-${k}`}
+                    d={`M${x - 2.2} ${y - 2.6} L${x - 0.8} ${y} M${x} ${y - 3.2} v3.2 M${x + 2.2} ${y - 2.6} L${x + 0.8} ${y}`}
+                    fill="none"
+                  />
+                );
               });
             })}
           </g>
@@ -470,9 +560,23 @@ export function Section(props: SectionProps) {
                 const wy = Y(yAt(waterLine, mid));
                 return (
                   <g stroke={WATER} strokeWidth="1.1" fill="none">
+                    <text
+                      x={wx + 10}
+                      y={wy - 3}
+                      fill={WATER}
+                      stroke={pal.paper}
+                      strokeWidth="3"
+                      strokeLinejoin="round"
+                      paintOrder="stroke"
+                      fontFamily={SANS}
+                      fontStyle="italic"
+                      fontSize="11.5"
+                    >
+                      Water table
+                    </text>
                     <path
                       d={`M${wx - 6} ${wy - 10} L${wx + 6} ${wy - 10} L${wx} ${wy - 1} Z`}
-                      fill="#ffffff"
+                      fill={pal.paper}
                     />
                     <line x1={wx - 6} y1={wy + 3.5} x2={wx + 6} y2={wy + 3.5} />
                     <line x1={wx - 3.5} y1={wy + 6.5} x2={wx + 3.5} y2={wy + 6.5} />
@@ -519,6 +623,17 @@ export function Section(props: SectionProps) {
           {/* map of trial centres */}
           {showMap && box && (
             <g className="fos-map">
+              {tint && (
+                <image
+                  className="relief"
+                  href={tint.href}
+                  x={X(tint.x0)}
+                  y={Y(tint.y1)}
+                  width={(tint.x1 - tint.x0) * view.scale}
+                  height={(tint.y1 - tint.y0) * view.scale}
+                  preserveAspectRatio="none"
+                />
+              )}
               <rect
                 x={X(Math.min(box.x1, box.x2))}
                 y={Y(Math.max(box.y1, box.y2))}
@@ -536,37 +651,45 @@ export function Section(props: SectionProps) {
                     <path
                       key={`c${i}-${j}`}
                       d={`M${X(x) - 2.5} ${Y(y)} h5 M${X(x)} ${Y(y) - 2.5} v5`}
-                      stroke={okPoint ? '#8b9095' : '#d5d8da'}
+                      stroke={okPoint ? pal.muted : pal.rule}
+                      strokeOpacity={okPoint ? 0.55 : 0.5}
                       strokeWidth="0.8"
                     />
                   );
                 }),
               )}
-              {levels.map((c) => (
-                <g key={`l${c.level}`}>
-                  {c.paths.map((path, k) => (
-                    <polyline
-                      key={k}
-                      className="contour"
-                      points={pts(path)}
-                      fill="none"
-                      stroke={INK}
-                      strokeWidth="0.75"
-                      strokeOpacity="0.7"
-                    />
-                  ))}
-                </g>
-              ))}
+              {levels.map((c) => {
+                const index = indexLevel(c.level);
+                return (
+                  <g key={`l${c.level}`}>
+                    {c.paths.map((path, k) => (
+                      <polyline
+                        key={k}
+                        className={index ? 'contour index' : 'contour'}
+                        points={pts(path)}
+                        fill="none"
+                        stroke={index ? pal.contourIndex : pal.contour}
+                        strokeWidth={index ? 1.5 : 0.8}
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                  </g>
+                );
+              })}
               {contourLabels.map((l) => (
                 <g key={`cl${l.level}`}>
-                  <rect x={X(l.x) - 13} y={Y(l.y) - 6.5} width="26" height="12" fill="#ffffff" />
                   <text
                     x={X(l.x)}
-                    y={Y(l.y) + 3}
+                    y={Y(l.y) + 3.5}
                     textAnchor="middle"
-                    fontFamily={MONO}
-                    fontSize="9"
-                    fill={INK}
+                    fontFamily={SANS}
+                    fontSize="10.5"
+                    fontWeight={indexLevel(l.level) ? 500 : 400}
+                    fill={pal.contourIndex}
+                    stroke={pal.paper}
+                    strokeWidth="3"
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
                   >
                     {l.text}
                   </text>
@@ -594,7 +717,7 @@ export function Section(props: SectionProps) {
                     key={i}
                     className={picked ? 'slice picked' : 'slice'}
                     points={pts(poly)}
-                    fill={picked ? SLIP : '#ffffff'}
+                    fill={picked ? SLIP : pal.paper}
                     fillOpacity={picked ? 0.22 : 0}
                     stroke={trial ? INK : SLIP}
                     strokeWidth="0.6"
@@ -646,7 +769,7 @@ export function Section(props: SectionProps) {
                   />
                 </g>
               )}
-              <g stroke={SLIP} strokeWidth="1.2" fill="#ffffff">
+              <g stroke={SLIP} strokeWidth="1.2" fill={pal.paper}>
                 <circle cx={X(critical.circle.xc)} cy={Y(critical.circle.yc)} r="4.5" />
                 <path
                   d={`M${X(critical.circle.xc) - 8} ${Y(critical.circle.yc)} h16 M${X(critical.circle.xc)} ${Y(critical.circle.yc) - 8} v16`}
@@ -691,7 +814,7 @@ export function Section(props: SectionProps) {
           )}
         </g>
 
-        {/* frame and axes */}
+        {/* neatline: a heavy inner line and a fine outer one, as on a printed map */}
         <rect
           x={view.plot.x}
           y={view.plot.y}
@@ -701,30 +824,62 @@ export function Section(props: SectionProps) {
           stroke={INK}
           strokeWidth="1.2"
         />
-        <g fontFamily={MONO} fontSize="10" fill={INK} stroke={INK} strokeWidth="1">
+        <rect
+          x={view.plot.x - 3.5}
+          y={view.plot.y - 3.5}
+          width={view.plot.w + 7}
+          height={view.plot.h + 7}
+          fill="none"
+          stroke={INK}
+          strokeWidth="0.5"
+        />
+        <g fontFamily={SANS} fontSize="11" fill={pal.soft} stroke={INK} strokeWidth="1">
           {xTicks.map((v) => (
             <g key={`ax${v}`}>
-              <line x1={X(v)} y1={frameBottom} x2={X(v)} y2={frameBottom + 5} />
-              <text x={X(v)} y={frameBottom + 17} textAnchor="middle" stroke="none">
+              <line x1={X(v)} y1={frameBottom + 3.5} x2={X(v)} y2={frameBottom + 8} />
+              <text x={X(v)} y={frameBottom + 19} textAnchor="middle" stroke="none">
                 {fix(v, decimals)}
               </text>
             </g>
           ))}
           {yTicks.map((v) => (
             <g key={`ay${v}`}>
-              <line x1={view.plot.x - 5} y1={Y(v)} x2={view.plot.x} y2={Y(v)} />
-              <text x={view.plot.x - 8} y={Y(v) + 3.5} textAnchor="end" stroke="none">
+              <line x1={view.plot.x - 8} y1={Y(v)} x2={view.plot.x - 3.5} y2={Y(v)} />
+              <text x={view.plot.x - 11} y={Y(v) + 3.5} textAnchor="end" stroke="none">
                 {fix(v, decimals)}
               </text>
             </g>
           ))}
         </g>
-        <g fontFamily={SANS} fontSize="11" fill={MUTED} letterSpacing="1.2">
+        <g fontFamily={SANS} fontSize="12" fill={MUTED}>
           <text x={view.plot.x + view.plot.w / 2} y={frameBottom + 31} textAnchor="middle">
-            CHAINAGE (m)
+            Chainage (m)
           </text>
-          <text transform={`translate(13 ${view.plot.y + 4}) rotate(-90)`} textAnchor="end">
-            REDUCED LEVEL (m)
+          <text transform={`translate(14 ${view.plot.y + 4}) rotate(-90)`} textAnchor="end">
+            Reduced level (m)
+          </text>
+        </g>
+        {/* section ends, lettered as on a geological section */}
+        <g
+          className="section-ends"
+          fontFamily={SANS}
+          fontSize="14"
+          fontWeight="500"
+          fill={INK}
+          stroke={pal.paper}
+          strokeWidth="3"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          <text x={X(xmin) + 4} y={Y(model.ground[0].y) - 10}>
+            A
+          </text>
+          <text
+            x={X(xmax) - 4}
+            y={Y(model.ground[model.ground.length - 1].y) - 10}
+            textAnchor="end"
+          >
+            A′
           </text>
         </g>
 
@@ -734,10 +889,14 @@ export function Section(props: SectionProps) {
             className="fos-label"
             x={X(critical.circle.xc) + 12}
             y={Y(critical.circle.yc) - 9}
-            fontFamily={MONO}
-            fontSize="12"
-            fontWeight="600"
+            fontFamily={SANS}
+            fontSize="14"
+            fontWeight="500"
             fill={SLIP}
+            stroke={pal.paper}
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+            paintOrder="stroke"
           >
             F ={' '}
             {fix(
@@ -750,17 +909,21 @@ export function Section(props: SectionProps) {
           <text
             x={X(trialCircle.xc) + 12}
             y={Y(trialCircle.yc) - 9}
-            fontFamily={MONO}
-            fontSize="12"
-            fontWeight="600"
+            fontFamily={SANS}
+            fontSize="14"
+            fontWeight="500"
             fill={INK}
+            stroke={pal.paper}
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+            paintOrder="stroke"
           >
-            F ={' '}
+            Trial F ={' '}
             {fix((settings.method === 'bishop' ? trial.bishop.fos : trial.fellenius.fos) ?? NaN, 3)}
           </text>
         )}
 
-        {/* scale bar and title block */}
+        {/* scale bar, plan inset and section label */}
         <g className="scale-bar" transform={`translate(${view.plot.x} ${stripY})`}>
           {[0, 1, 2, 3].map((k) => (
             <rect
@@ -768,13 +931,13 @@ export function Section(props: SectionProps) {
               x={k * barPx}
               y="0"
               width={barPx}
-              height="6"
-              fill={k % 2 === 0 ? INK : '#ffffff'}
+              height="5"
+              fill={k % 2 === 0 ? INK : pal.paper}
               stroke={INK}
-              strokeWidth="0.8"
+              strokeWidth="0.7"
             />
           ))}
-          <g fontFamily={MONO} fontSize="9.5" fill={INK}>
+          <g fontFamily={SANS} fontSize="11" fill={pal.soft}>
             {[0, 1, 2, 4].map((k) => (
               <text key={k} x={k * barPx} y="18" textAnchor="middle">
                 {fix(k * barUnit, barUnit < 1 ? 1 : 0)}
@@ -782,39 +945,84 @@ export function Section(props: SectionProps) {
               </text>
             ))}
           </g>
-          <text x="0" y="33" fontFamily={SANS} fontSize="10.5" fill={MUTED} letterSpacing="1.1">
-            SCALE BAR · HORIZONTAL = VERTICAL
+          <text x="0" y="33" fontFamily={SANS} fontSize="11" fill={MUTED}>
+            Horizontal and vertical scales equal
           </text>
         </g>
+        {plan && !narrow && planX > view.plot.x + 4 * barPx + 24 && (
+          <g className="plan-inset" transform={`translate(${planX} ${stripY - 6})`}>
+            <title>
+              Plan of the ground contours, assuming the slope is uniform along strike. The section
+              line A–A′ crosses them.
+            </title>
+            <rect width={plan.w} height="44" fill={pal.paper} stroke={INK} strokeWidth="0.8" />
+            <g stroke={pal.contour}>
+              {plan.contours.map((c, i) => (
+                <line key={i} x1={c.x} y1="3" x2={c.x} y2="41" strokeWidth={c.index ? 1.3 : 0.6} />
+              ))}
+            </g>
+            <line x1="8" y1="22" x2={plan.w - 30} y2="22" stroke={SLIP} strokeWidth="1" />
+            <g fontFamily={SANS} fontSize="10" fontWeight="500" fill={INK}>
+              <text x="8" y="17" textAnchor="middle">
+                A
+              </text>
+              <text x={plan.w - 30} y="17" textAnchor="middle">
+                A′
+              </text>
+            </g>
+            <g transform={`translate(${plan.w - 12} 8)`} className="north-arrow">
+              <path d="M0 0 L5 18 L0 14 Z" fill={INK} />
+              <path d="M0 0 L-5 18 L0 14 Z" fill={pal.paper} stroke={INK} strokeWidth="0.7" />
+              <text
+                x="0"
+                y="31"
+                textAnchor="middle"
+                fontFamily={SANS}
+                fontSize="9.5"
+                fontWeight="500"
+                fill={INK}
+              >
+                N
+              </text>
+            </g>
+            <text x="0" y="56" fontFamily={SANS} fontSize="10" fill={MUTED}>
+              Plan, uniform along strike
+            </text>
+          </g>
+        )}
         <g
           className="title-block"
           transform={`translate(${view.plot.x + view.plot.w - blockW} ${narrow ? stripY + 44 : stripY - 6})`}
         >
-          <rect width={blockW} height="44" fill="#ffffff" stroke={INK} strokeWidth="1" />
-          <line x1="0" y1="15" x2={blockW} y2="15" stroke={INK} strokeWidth="0.8" />
-          <line x1={blockW - 82} y1="0" x2={blockW - 82} y2="15" stroke={INK} strokeWidth="0.8" />
-          <text x="6" y="11" fontFamily={SANS} fontSize="10" letterSpacing="1.2" fill={INK}>
-            GEOTECHNICAL SECTION A–A′
+          <rect width={blockW} height="44" fill={pal.paper} stroke={INK} strokeWidth="0.8" />
+          <rect
+            x="2.5"
+            y="2.5"
+            width={blockW - 5}
+            height="39"
+            fill="none"
+            stroke={INK}
+            strokeWidth="0.4"
+          />
+          <text x="10" y="17" fontFamily={SANS} fontSize="12" fontWeight="500" fill={INK}>
+            Section A–A′
           </text>
           <text
-            x={blockW - 76}
-            y="11"
+            x={blockW - 10}
+            y="17"
+            textAnchor="end"
             fontFamily={SANS}
-            fontSize="10"
-            letterSpacing="1.2"
-            fill={INK}
+            fontSize="10.5"
+            fill={MUTED}
           >
-            SLOPEFORGE
+            SlopeForge
           </text>
-          <text x="6" y="30" fontFamily={SANS} fontSize="13" fontWeight="600" fill={INK}>
-            {props.title.length > 40 ? `${props.title.slice(0, 39)}…` : props.title}
-          </text>
-          <text x="6" y="40" fontFamily={SANS} fontSize="9" letterSpacing="0.8" fill={MUTED}>
-            {model.soils.length} STRAT{model.soils.length === 1 ? 'UM' : 'A'} · SLIP CIRCLE BY
-            METHOD OF SLICES
+          <text x="10" y="33" fontFamily={SANS} fontSize="11" fill={pal.soft}>
+            {props.title.length > 38 ? `${props.title.slice(0, 37)}…` : props.title}
+            {' · '}
+            {model.soils.length} strat{model.soils.length === 1 ? 'um' : 'a'}
           </text>
         </g>
-
         {/* editing handles (not part of an exported drawing) */}
         <g className="handles" data-export="skip">
           {lines.map(({ ref, points }) => (
@@ -823,7 +1031,7 @@ export function Section(props: SectionProps) {
               className="hit-line"
               points={pts(points)}
               fill="none"
-              stroke="#000000"
+              stroke={INK}
               strokeOpacity="0"
               strokeWidth="12"
               pointerEvents="stroke"
@@ -846,7 +1054,7 @@ export function Section(props: SectionProps) {
                   y={Y(p.y) - (picked ? 5 : 4)}
                   width={picked ? 10 : 8}
                   height={picked ? 10 : 8}
-                  fill={picked ? colour : '#ffffff'}
+                  fill={picked ? colour : pal.paper}
                   stroke={colour}
                   strokeWidth="1.3"
                   transform={ref.kind === 'ground' ? undefined : `rotate(45 ${X(p.x)} ${Y(p.y)})`}
@@ -883,7 +1091,7 @@ export function Section(props: SectionProps) {
                   y={Y(y) - 4}
                   width="8"
                   height="8"
-                  fill="#ffffff"
+                  fill={pal.paper}
                   stroke={MUTED}
                   strokeWidth="1.3"
                   onPointerDown={(e) =>
@@ -902,7 +1110,7 @@ export function Section(props: SectionProps) {
                 cx={X(trialCircle.xc)}
                 cy={Y(trialCircle.yc)}
                 r="6"
-                fill="#ffffff"
+                fill={pal.paper}
                 stroke={INK}
                 strokeWidth="1.6"
                 onPointerDown={(e) =>
@@ -924,7 +1132,7 @@ export function Section(props: SectionProps) {
                 width="10"
                 height="10"
                 fill={INK}
-                stroke="#ffffff"
+                stroke={pal.paper}
                 strokeWidth="1"
                 onPointerDown={(e) => begin(e, { kind: 'trial-radius', start: trialCircle })}
               >

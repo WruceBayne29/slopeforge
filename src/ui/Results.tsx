@@ -1,7 +1,8 @@
 import { fix } from '../engine';
 import type { CircleAnalysis, CircleSuccess, SearchResult } from '../engine';
 import type { Settings } from '../model/project';
-import { INK, MUTED, SLIP } from './hatch';
+import NumberFlow from '@number-flow/react';
+import { usePalette } from './palette';
 
 interface Props {
   settings: Settings;
@@ -47,58 +48,115 @@ export function verdict(f: number | null): {
   };
 }
 
-/** A ruler from F = 0.5 to 2.5 with the two methods marked on it. */
-function Gauge({ bishop, fellenius }: { bishop: number | null; fellenius: number | null }) {
-  const w = 252;
-  const x = (f: number): number => 8 + ((Math.min(2.5, Math.max(0.5, f)) - 0.5) / 2) * (w - 16);
+const LO = 0.5;
+const HI = 2.5;
+
+/**
+ * The factor of safety on a graduated scale bar, drawn like the scale on a map: alternating
+ * segments every 0.25, a band of zones above them, and a pointer for each method. The zones are
+ * named in the verdict below, so colour is never the only cue.
+ */
+function Gauge({
+  lead,
+  other,
+  leadName,
+}: {
+  lead: number | null;
+  other: number | null;
+  leadName: string;
+}) {
+  const pal = usePalette();
+  const w = 272;
+  const x = (f: number): number =>
+    8 + ((Math.min(HI, Math.max(LO, f)) - LO) / (HI - LO)) * (w - 16);
+  const zones: [number, number, string][] = [
+    [LO, 1, pal.slip],
+    [1, 1.25, pal.name === 'light' ? '#c58a1a' : '#d9a94a'],
+    [1.25, 1.5, pal.name === 'light' ? '#8fb49a' : '#4f8a66'],
+    [1.5, HI, pal.accent],
+  ];
+  const segments = Array.from({ length: 8 }, (_, i) => LO + i * 0.25);
   return (
     <svg
       className="gauge"
       width={w}
-      height="46"
-      viewBox={`0 0 ${w} 46`}
+      height="64"
+      viewBox={`0 0 ${w} 64`}
       role="img"
-      aria-label="Factor of safety on a scale from 0.5 to 2.5"
+      aria-label={`${leadName} factor of safety ${lead === null ? 'not available' : lead.toFixed(3)} on a scale from 0.5 to 2.5`}
     >
-      <rect x={x(0.5)} y="18" width={x(1) - x(0.5)} height="6" fill={SLIP} fillOpacity="0.18" />
-      <line x1={x(0.5)} y1="24" x2={x(2.5)} y2="24" stroke={INK} strokeWidth="1.2" />
-      {Array.from({ length: 21 }, (_, i) => 0.5 + i * 0.1).map((f) => {
-        const major = Math.abs(f * 2 - Math.round(f * 2)) < 1e-6;
-        return (
-          <line
-            key={f}
-            x1={x(f)}
-            y1={major ? 15 : 20}
-            x2={x(f)}
-            y2="24"
-            stroke={INK}
-            strokeWidth={major ? 1.1 : 0.6}
-          />
-        );
-      })}
+      {zones.map(([a, b, colour]) => (
+        <rect key={a} x={x(a)} y="20" width={x(b) - x(a)} height="4" fill={colour} />
+      ))}
+      {segments.map((f, i) => (
+        <rect
+          key={f}
+          x={x(f)}
+          y="26"
+          width={x(f + 0.25) - x(f)}
+          height="6"
+          fill={i % 2 === 0 ? pal.ink : pal.paper}
+          stroke={pal.ink}
+          strokeWidth="0.7"
+        />
+      ))}
+      <line x1={x(1)} y1="16" x2={x(1)} y2="36" stroke={pal.slip} strokeWidth="1.2" />
       {[0.5, 1, 1.5, 2, 2.5].map((f) => (
         <text
           key={f}
           x={x(f)}
-          y="38"
+          y="50"
           textAnchor="middle"
-          fontSize="9.5"
-          fontFamily="'JetBrains Mono', monospace"
-          fill={f === 1 ? SLIP : MUTED}
+          fontSize="11"
+          fontFamily="'Fira Sans Condensed', 'Fira Sans', sans-serif"
+          fill={f === 1 ? pal.slip : pal.muted}
+          fontWeight={f === 1 ? 500 : 400}
         >
           {f.toFixed(1)}
         </text>
       ))}
-      {fellenius !== null && (
-        <path
-          d={`M${x(fellenius) - 4} 4 h8 l-4 9 z`}
-          fill="#ffffff"
-          stroke={INK}
-          strokeWidth="1.1"
-        />
+      {other !== null && (
+        <g className="pointer" style={{ transform: `translateX(${x(other)}px)` }}>
+          <path d="M-4.5 6 h9 l-4.5 9 z" fill={pal.paper} stroke={pal.soft} strokeWidth="1.2" />
+        </g>
       )}
-      {bishop !== null && <path d={`M${x(bishop) - 4.5} 3 h9 l-4.5 10 z`} fill={INK} />}
+      {lead !== null && (
+        <g className="pointer lead" style={{ transform: `translateX(${x(lead)}px)` }}>
+          <path d="M-6 2 h12 l-6 12 z" fill={pal.ink} />
+          <line x1="0" y1="14" x2="0" y2="38" stroke={pal.ink} strokeWidth="1.5" />
+        </g>
+      )}
+      {lead !== null && lead > HI && (
+        <text x={w - 8} y="62" textAnchor="end" fontSize="10.5" fill={pal.muted}>
+          off the scale
+        </text>
+      )}
     </svg>
+  );
+}
+
+/** A figure that rolls to its new value; the plain value is kept for screen readers and tests. */
+function Figure({ value, testId }: { value: number | null; testId: string }) {
+  return (
+    <span className="value">
+      <span className="sr-only" data-testid={testId}>
+        {value === null ? '–' : fix(value, 3)}
+      </span>
+      <span aria-hidden="true">
+        {value === null ? (
+          '–'
+        ) : (
+          <NumberFlow
+            value={Number(value.toFixed(3))}
+            locales="en-GB"
+            format={{ minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false }}
+            transformTiming={{ duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }}
+            spinTiming={{ duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }}
+            opacityTiming={{ duration: 180, easing: 'ease-out' }}
+          />
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -148,6 +206,8 @@ export function Results({
   const fellenius = shown?.fellenius.fos ?? null;
   const governing = settings.method === 'bishop' ? bishop : fellenius;
   const v = verdict(shown ? governing : null);
+  const leadName = settings.method === 'bishop' ? 'Bishop simplified' : 'Ordinary (Fellenius)';
+  const otherName = settings.method === 'bishop' ? 'Ordinary (Fellenius)' : 'Bishop simplified';
   const warnings = [...(shown?.warnings ?? []), ...(shown?.bishop.note ? [shown.bishop.note] : [])];
 
   return (
@@ -156,7 +216,7 @@ export function Results({
         <header>
           <h2>Factor of safety</h2>
           <span className={`tag state ${busy ? 'busy' : ''}`}>
-            {busy ? 'Searching…' : trial ? 'Trial circle' : 'Critical circle'}
+            {busy ? 'Searching' : trial ? 'Trial circle' : 'Critical circle'}
           </span>
         </header>
         {problems.length > 0 ? (
@@ -181,23 +241,28 @@ export function Results({
           </div>
         ) : (
           <>
-            <div className="fos-pair">
-              <div className={`fos ${settings.method === 'bishop' ? 'lead' : ''}`}>
-                <span className="method">Bishop simplified</span>
-                <span className="value" data-testid="fos-bishop">
-                  {bishop === null ? '–' : fix(bishop, 3)}
-                </span>
+            <div className="fos-main">
+              <div className="fos lead">
+                <span className="method">{leadName}</span>
+                <Figure value={governing} testId={`fos-${settings.method}`} />
               </div>
-              <div className={`fos ${settings.method === 'fellenius' ? 'lead' : ''}`}>
-                <span className="method">Ordinary (Fellenius)</span>
-                <span className="value" data-testid="fos-fellenius">
-                  {fellenius === null ? '–' : fix(fellenius, 3)}
-                </span>
+              <div className="fos">
+                <span className="method">{otherName}</span>
+                <Figure
+                  value={settings.method === 'bishop' ? fellenius : bishop}
+                  testId={`fos-${settings.method === 'bishop' ? 'fellenius' : 'bishop'}`}
+                />
               </div>
             </div>
-            <Gauge bishop={bishop} fellenius={fellenius} />
+            <Gauge
+              lead={governing}
+              other={settings.method === 'bishop' ? fellenius : bishop}
+              leadName={leadName}
+            />
             <p className={`verdict ${v.level}`}>
-              <b>{v.word}.</b> {v.text}
+              <span>
+                <b>{v.word}.</b> {v.text}
+              </span>
             </p>
             {trial && !trial.ok && <p className="verdict warn">{trial.message}</p>}
           </>

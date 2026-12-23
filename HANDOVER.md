@@ -60,13 +60,15 @@ TypeScript + React + Vite, no backend, deployed to GitHub Pages. Full scope: PLA
 
 ## Look and feel (owner's explicit request)
 
-SlopeForge must NOT look like FrameForge (dark/light slate-and-blue CAD tool), RCForge (warm paper
-calculation sheet, rust / ochre / olive) or a generic AI-generated dashboard. It looks like a
-**geotechnical site-investigation drawing**: a geological cross-section with strata drawn in muted
-earth tones and traditional hatch patterns (dots for sand, dashes for clay, …), RL and chainage
-axes, a scale bar and a title block; the soil table is laid out like a borehole log. White ground,
-black linework, blue only for water, red only for the slip surface. Condensed uppercase lettering,
-monospace figures, square corners, no gradients, no pills.
+SlopeForge must NOT look like FrameForge (dark graphite CAD software with a safety-orange accent),
+RCForge (warm paper calculation sheet, serif headings, black rules) or a generic AI-generated
+dashboard. Since the `design/survey-map` redesign it looks like a **topographic / geological survey
+map**: cool map paper (and a muted night map), green-black ink, contour brown, river blue for
+water, earth ochres and slate for strata with their hatches, survey green as the one accent and map
+red for the slip surface. Panels are keylined legend and inset boxes; the F map is a contour map
+with index contours and relief tint; a plan inset carries the north arrow. Fira Sans with tabular
+figures, sentence case, no uppercase tracked labels, no monospace. Base UI primitives, Sonner and
+NumberFlow; see DECISIONS.md 16–28.
 
 ## Lessons already learned (from the sister projects)
 

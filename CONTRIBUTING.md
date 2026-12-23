@@ -36,7 +36,8 @@ src/engine/   The analysis. Pure TypeScript, no React, no DOM.
   reference.ts  closed forms that use no slices, for the tests
 src/model/    The project document, editing operations, undo history, examples, benchmarks.
 src/io/       JSON files, share links, the PDF report.
-src/ui/       React: the section drawing, the borehole log, results and working.
+src/ui/       React: the section drawing, the strata legend, results and working; palette.ts
+             holds the light and night map colours the drawing uses.
 tests/validation/   Benchmarks and closed forms the engine must reproduce → VALIDATION.md.
 scripts/      Playwright end-to-end and screenshot scripts.
 ```

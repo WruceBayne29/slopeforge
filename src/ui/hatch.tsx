@@ -1,32 +1,25 @@
 import type { ReactNode } from 'react';
 import type { Pattern } from '../engine';
 
-/**
- * Strata are drawn the way a borehole log draws them: a muted earth tone with a traditional
- * hatch over it. Colours are set as SVG attributes so a drawing survives being rasterised.
- */
-export const INK = '#16181a';
-export const WATER = '#1f5fa8';
-export const SLIP = '#c2311d';
-export const MUTED = '#6d7175';
-export const RULE = '#c9cccf';
+import { usePalette } from './palette';
+import type { MapPalette } from './palette';
 
-export const PATTERNS: { id: Pattern; label: string; tone: string }[] = [
-  { id: 'clay', label: 'Clay', tone: '#dccdbb' },
-  { id: 'sand', label: 'Sand', tone: '#efe4c4' },
-  { id: 'silt', label: 'Silt', tone: '#dfdccb' },
-  { id: 'gravel', label: 'Gravel', tone: '#e6dccb' },
-  { id: 'fill', label: 'Fill / made ground', tone: '#e3d9d3' },
-  { id: 'rock', label: 'Rock', tone: '#d3d5d2' },
-  { id: 'peat', label: 'Peat / organic', tone: '#c9bca6' },
+/**
+ * Strata are drawn the way a geological map draws them: an earth tone from the map palette with
+ * a traditional hatch over it, so a stratum never depends on colour alone. Colours are set as
+ * SVG attributes so a drawing survives being rasterised.
+ */
+export const PATTERNS: { id: Pattern; label: string }[] = [
+  { id: 'clay', label: 'Clay' },
+  { id: 'sand', label: 'Sand' },
+  { id: 'silt', label: 'Silt' },
+  { id: 'gravel', label: 'Gravel' },
+  { id: 'fill', label: 'Fill / made ground' },
+  { id: 'rock', label: 'Rock' },
+  { id: 'peat', label: 'Peat / organic' },
 ];
 
-export const toneOf = (pattern: Pattern): string =>
-  PATTERNS.find((p) => p.id === pattern)?.tone ?? '#dddddd';
-
-const MARK = '#4a4640';
-
-function marks(pattern: Pattern): { size: [number, number]; body: ReactNode } {
+function marks(pattern: Pattern, MARK: string): { size: [number, number]; body: ReactNode } {
   switch (pattern) {
     case 'sand':
       return {
@@ -115,11 +108,11 @@ function marks(pattern: Pattern): { size: [number, number]; body: ReactNode } {
 }
 
 /** `<pattern>` definitions for every hatch; ids are `${prefix}-${pattern}`. */
-export function HatchDefs({ prefix }: { prefix: string }) {
+export function HatchDefs({ prefix, palette }: { prefix: string; palette: MapPalette }) {
   return (
     <defs>
       {PATTERNS.map((p) => {
-        const m = marks(p.id);
+        const m = marks(p.id, palette.mark);
         return (
           <pattern
             key={p.id}
@@ -128,7 +121,7 @@ export function HatchDefs({ prefix }: { prefix: string }) {
             height={m.size[1]}
             patternUnits="userSpaceOnUse"
           >
-            <rect width={m.size[0]} height={m.size[1]} fill={p.tone} />
+            <rect width={m.size[0]} height={m.size[1]} fill={palette.tones[p.id]} />
             {m.body}
           </pattern>
         );
@@ -137,7 +130,7 @@ export function HatchDefs({ prefix }: { prefix: string }) {
   );
 }
 
-/** A small rectangle of hatch, as in the legend column of a borehole log. */
+/** A small rectangle of hatch, as in the key of a geological map. */
 export function Swatch({
   pattern,
   width = 34,
@@ -147,10 +140,11 @@ export function Swatch({
   width?: number;
   height?: number;
 }) {
-  const prefix = `sw-${pattern}`;
+  const palette = usePalette();
+  const prefix = `sw-${palette.name}-${pattern}`;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      <HatchDefs prefix={prefix} />
+      <HatchDefs prefix={prefix} palette={palette} />
       <rect width={width} height={height} fill={`url(#${prefix}-${pattern})`} />
     </svg>
   );

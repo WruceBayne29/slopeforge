@@ -9,6 +9,7 @@ import type {
 } from '../engine';
 import type { Settings } from '../model/project';
 import { ChartKey, LineChart } from './charts';
+import { usePalette } from './palette';
 import type { Series } from './charts';
 
 export type DetailTab = 'slices' | 'working' | 'forces' | 'compare' | 'sensitivity';
@@ -156,6 +157,7 @@ function Arrow({
   /** Put the label at the tail of the arrow instead of the tip. */
   tail?: boolean;
 }) {
+  const pal = usePalette();
   const len = Math.hypot(dx, dy);
   if (len < 1) return null;
   const ux = dx / len;
@@ -182,10 +184,10 @@ function Arrow({
         x={tail ? x - ux * 6 : tipX + ux * 8}
         y={tail ? y - uy * 12 + 4 : tipY + uy * 12 + 4}
         textAnchor={tail ? 'middle' : ux < -0.3 ? 'end' : 'start'}
-        fontFamily="'JetBrains Mono', monospace"
-        fontSize="11"
+        fontFamily="'Fira Sans Condensed', 'Fira Sans', sans-serif"
+        fontSize="12"
         fill={colour}
-        stroke="#ffffff"
+        stroke={pal.paper}
         strokeWidth="3"
         paintOrder="stroke"
       >
@@ -256,9 +258,10 @@ export function SliceForces({
   const by = bym;
   const cx = cxm;
   const cy = bym - tall / 2;
-  const ink = '#16181a';
-  const water = '#1f5fa8';
-  const slip = '#c2311d';
+  const pal = usePalette();
+  const ink = pal.ink;
+  const water = pal.water;
+  const slip = pal.slip;
   const rows: [string, string, string][] = [
     ['Width b', `${fix(s.b, 2)} m`, ''],
     ['Mean height h', `${fix(s.h, 2)} m`, ''],
@@ -305,10 +308,10 @@ export function SliceForces({
           role="img"
           aria-label={`Forces on slice ${s.index}`}
         >
-          <rect width={W} height={H} fill="#ffffff" />
+          <rect width={W} height={H} fill={pal.paper} />
           <polygon
             points={poly.map((p) => p.join(',')).join(' ')}
-            fill="#efe9dc"
+            fill={pal.tones.clay}
             stroke={ink}
             strokeWidth="1.3"
           />
@@ -372,23 +375,21 @@ export function SliceForces({
           <text
             x="8"
             y="16"
-            fontFamily="'Barlow Condensed', sans-serif"
+            fontFamily="'Fira Sans Condensed', 'Fira Sans', sans-serif"
             fontSize="13"
-            fontWeight="600"
-            letterSpacing="1.2"
+            fontWeight="500"
             fill={ink}
           >
-            SLICE {s.index} OF {result.slices.length} · FORCES IN kN PER METRE RUN
+            Slice {s.index} of {result.slices.length} · forces in kN per metre run
           </text>
           <text
             x="8"
             y={H - 8}
-            fontFamily="'Barlow Condensed', sans-serif"
-            fontSize="11"
-            letterSpacing="0.8"
-            fill="#6d7175"
+            fontFamily="'Fira Sans Condensed', 'Fira Sans', sans-serif"
+            fontSize="11.5"
+            fill={pal.muted}
           >
-            SCHEMATIC · ANGLES TRUE, SIZE NOT TO SCALE
+            Schematic: angles true, size not to scale
           </text>
         </svg>
         <div className="row">
@@ -510,7 +511,7 @@ export function Compare({
           <LineChart
             title="Effective normal stress on the base"
             series={stress}
-            xLabel="CHAINAGE (m)"
+            xLabel="Chainage (m)"
             yLabel="σ′n = N′ / l (kPa)"
             width={400}
             height={250}
@@ -521,7 +522,7 @@ export function Compare({
           <LineChart
             title="Shear strength along the base"
             series={strength}
-            xLabel="CHAINAGE (m)"
+            xLabel="Chainage (m)"
             yLabel="τf (kPa)"
             width={400}
             height={250}

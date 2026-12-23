@@ -1,7 +1,7 @@
 /**
  * PDF report: the section drawing, the strata, the critical circle, both factors of safety and
- * the slice table with the working — laid out for A4 like a page from a site-investigation
- * report.
+ * the slice table with the working — laid out for A4 in the colours of a survey map: green-black
+ * ink, contour brown, survey green, map red for the slip surface.
  */
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -28,11 +28,16 @@ export interface ReportInput {
 }
 
 type Rgb = [number, number, number];
-const INK: Rgb = [22, 24, 26];
-const SOFT: Rgb = [75, 79, 83];
-const MUTED: Rgb = [109, 113, 117];
-const RULE: Rgb = [201, 204, 207];
-const SLIP: Rgb = [194, 49, 29];
+// The light map palette (see src/ui/palette.ts).
+const INK: Rgb = [23, 34, 29];
+const SOFT: Rgb = [69, 82, 75];
+const MUTED: Rgb = [92, 104, 97];
+const RULE: Rgb = [214, 220, 212];
+const KEYLINE: Rgb = [150, 162, 154];
+const SLIP: Rgb = [179, 50, 42];
+const ACCENT: Rgb = [47, 107, 76];
+const CONTOUR: Rgb = [122, 76, 34];
+const PAPER: Rgb = [238, 241, 236];
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -115,11 +120,11 @@ export function buildReport({
   const heading = (text: string): void => {
     need(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(...INK);
-    doc.text(pdfText(text).toUpperCase(), M, y + 3.4, { charSpace: 0.45 });
-    doc.setDrawColor(...INK);
-    doc.setLineWidth(0.3);
+    doc.setFontSize(10.5);
+    doc.setTextColor(...ACCENT);
+    doc.text(pdfText(text), M, y + 3.4);
+    doc.setDrawColor(...CONTOUR);
+    doc.setLineWidth(0.35);
     doc.line(M, y + 5, M + width, y + 5);
     y += 8.5;
   };
@@ -127,8 +132,8 @@ export function buildReport({
     text: string,
     options: { mono?: boolean; indent?: number; colour?: Rgb } = {},
   ): void => {
-    doc.setFont(options.mono ? 'courier' : 'helvetica', 'normal');
-    doc.setFontSize(options.mono ? 8.4 : 8.8);
+    doc.setFont('helvetica', options.mono ? 'bold' : 'normal');
+    doc.setFontSize(8.8);
     doc.setTextColor(...(options.colour ?? SOFT));
     const indent = options.indent ?? 0;
     const lines = doc.splitTextToSize(pdfText(text), width - indent) as string[];
@@ -142,8 +147,9 @@ export function buildReport({
     need(16);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.6);
-    doc.setTextColor(...MUTED);
-    doc.text(pdfText(t.caption).toUpperCase(), M, y + 3, { charSpace: 0.3 });
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...SOFT);
+    doc.text(pdfText(t.caption), M, y + 3);
     y += 4.5;
     autoTable(doc, {
       startY: y,
@@ -153,7 +159,7 @@ export function buildReport({
       foot: t.foot ? [t.foot.map(pdfText)] : undefined,
       theme: 'plain',
       styles: {
-        font: 'courier',
+        font: 'helvetica',
         fontSize,
         cellPadding: { top: 0.55, bottom: 0.55, left: 1.2, right: 1.2 },
         halign: 'right',
@@ -164,17 +170,23 @@ export function buildReport({
       headStyles: {
         font: 'helvetica',
         fontStyle: 'bold',
-        lineColor: INK,
-        lineWidth: { top: 0.35, bottom: 0.25 },
+        textColor: SOFT,
+        fillColor: PAPER,
+        lineColor: KEYLINE,
+        lineWidth: { top: 0.3, bottom: 0.25 },
       },
-      footStyles: { fontStyle: 'bold', lineColor: INK, lineWidth: { top: 0.25, bottom: 0.35 } },
+      footStyles: {
+        fontStyle: 'bold',
+        lineColor: KEYLINE,
+        lineWidth: { top: 0.25, bottom: 0.3 },
+      },
       columnStyles: Object.fromEntries(
         Array.from({ length: textColumns }, (_, i) => [
           i,
           {
             halign: 'left' as const,
             textColor: i === 0 ? MUTED : INK,
-            font: i === 0 ? 'courier' : 'helvetica',
+            font: 'helvetica',
           },
         ]),
       ),
@@ -192,14 +204,15 @@ export function buildReport({
     need(14);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.2);
-    doc.setTextColor(...INK);
-    doc.setDrawColor(...INK);
-    doc.setLineWidth(0.25);
-    doc.rect(M, y, 4.6, 4.6);
+    doc.setTextColor(...CONTOUR);
+    doc.setDrawColor(...CONTOUR);
+    doc.setLineWidth(0.3);
+    doc.circle(M + 2.3, y + 2.3, 2.3);
     doc.text(String(n), M + 2.3, y + 3.4, { align: 'center' });
+    doc.setTextColor(...INK);
     doc.text(pdfText(s.title), M + 7, y + 3.5);
     if (s.result) {
-      doc.setFont('courier', 'bold');
+      doc.setFont('helvetica', 'bold');
       doc.text(pdfText(s.result), M + width, y + 3.5, { align: 'right' });
     }
     y += 6;
@@ -213,9 +226,14 @@ export function buildReport({
   // ---- title block ----
   const cols = [0, 0.3, 0.72, 0.87, 1].map((f) => M + f * width);
   const rowH = 10.5;
+  doc.setFillColor(...PAPER);
+  doc.rect(M, y, width, 2 * rowH, 'F');
   doc.setDrawColor(...INK);
-  doc.setLineWidth(0.4);
+  doc.setLineWidth(0.45);
   doc.rect(M, y, width, 2 * rowH);
+  doc.setLineWidth(0.15);
+  doc.rect(M - 1.2, y - 1.2, width + 2.4, 2 * rowH + 2.4);
+  doc.setDrawColor(...KEYLINE);
   doc.setLineWidth(0.2);
   doc.line(M, y + rowH, M + width, y + rowH);
   for (const x of cols.slice(1, 4)) doc.line(x, y, x, y + 2 * rowH);
@@ -232,9 +250,9 @@ export function buildReport({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(5.6);
     doc.setTextColor(...MUTED);
-    doc.text(label.toUpperCase(), x, top + 3.3, { charSpace: 0.3 });
+    doc.text(label, x, top + 3.3);
     doc.setTextColor(...colour);
-    doc.setFont(strong ? 'helvetica' : 'courier', strong ? 'bold' : 'normal');
+    doc.setFont('helvetica', strong ? 'bold' : 'normal');
     doc.setFontSize(strong ? 10.5 : 8.6);
     const lines = doc.splitTextToSize(pdfText(value), cols[col + 1] - cols[col] - 4) as string[];
     doc.text(lines[0] ?? '', x, top + 8);
@@ -268,7 +286,7 @@ export function buildReport({
     'F governing',
     governing === null ? '-' : fix(governing, 3),
     true,
-    governing !== null && governing < 1 ? SLIP : INK,
+    governing !== null && governing < 1 ? SLIP : ACCENT,
   );
   cell(3, 1, 'Assessment', state, false, governing !== null && governing < 1 ? SLIP : INK);
   y += 2 * rowH + 5;
@@ -284,10 +302,9 @@ export function buildReport({
     doc.setFontSize(7.6);
     doc.setTextColor(...MUTED);
     doc.text(
-      `FIG. 1  CROSS-SECTION WITH THE ${kind === 'critical' ? 'CRITICAL' : 'TRIAL'} SLIP CIRCLE. CHAINAGE AND REDUCED LEVEL IN METRES.`,
+      `Fig. 1  Cross-section A-A' with the ${kind === 'critical' ? 'critical' : 'trial'} slip circle. Chainage and reduced level in metres.`,
       M,
       y + 3,
-      { charSpace: 0.25 },
     );
     y += 8;
   }
@@ -332,7 +349,7 @@ export function buildReport({
       lineColor: RULE,
       lineWidth: { bottom: 0.1 },
     },
-    columnStyles: { 1: { font: 'courier', halign: 'right', textColor: INK } },
+    columnStyles: { 1: { font: 'helvetica', halign: 'right', textColor: INK } },
   });
   y = ((doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable?.finalY ?? y) + 6;
 
@@ -396,8 +413,8 @@ export function buildReport({
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p);
-    doc.setDrawColor(...INK);
-    doc.setLineWidth(0.2);
+    doc.setDrawColor(...CONTOUR);
+    doc.setLineWidth(0.25);
     doc.line(M, PAGE_H - M - 2, M + width, PAGE_H - M - 2);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.8);

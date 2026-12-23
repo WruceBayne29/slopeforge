@@ -1,4 +1,22 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Drawer } from '@base-ui/react/drawer';
+import { Menu } from '@base-ui/react/menu';
+import { Tabs } from '@base-ui/react/tabs';
+import {
+  ChevronDown,
+  CircleHelp,
+  FileDown,
+  FolderOpen,
+  Link2,
+  Moon,
+  Redo2,
+  Save,
+  SlidersHorizontal,
+  Sun,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { analyseCircle, prepare } from '../engine';
 import type { CircleAnalysis, PreparedModel, SlopeModel } from '../engine';
 import { parseProjectText, ProjectFormatError, serializeProject } from '../io/projectFile';
@@ -11,6 +29,8 @@ import type { Project, Settings } from '../model/project';
 import { Compare, Sensitivity, SliceForces, SliceTable, Working } from './Details';
 import type { DetailTab } from './Details';
 import { buildReport, reportFileName } from '../io/report';
+import type { Figure } from '../io/report';
+import { MapSelect, Tip, TipProvider, useMedia } from './controls';
 import { TextField } from './fields';
 import { About, Tour } from './Guide';
 import { LogPanel } from './LogPanel';
@@ -19,6 +39,8 @@ import { rasterise } from './rasterise';
 import { Section } from './Section';
 import type { Selection } from './Section';
 import { notify, Toasts } from './toast';
+import { initialTheme, LIGHT, NIGHT, PaletteContext, THEME_KEY } from './palette';
+import type { Theme } from './palette';
 import { useAnalysis } from './useAnalysis';
 
 const TABS: { id: DetailTab; label: string }[] = [
@@ -31,12 +53,23 @@ const TABS: { id: DetailTab; label: string }[] = [
 
 const TOUR_KEY = 'slopeforge-tour-seen';
 
+/** The mark: contour lines of a hillside crossed by a slip circle. */
 function Logo() {
   return (
-    <svg className="logo" width="30" height="30" viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M3 50h18l24-28h16v39H3z" fill="#e6dccb" stroke="#16181a" strokeWidth="3" />
-      <path d="M14 50a30 30 0 0 0 40-28" fill="none" stroke="#c2311d" strokeWidth="3.5" />
-      <circle cx="24" cy="11" r="3" fill="#16181a" />
+    <svg className="logo" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="var(--accent)" />
+      <g fill="none" stroke="var(--accent-ink)" strokeOpacity="0.55" strokeLinecap="round">
+        <path d="M-2 50c14-2 22-10 30-22s16-20 38-22" strokeWidth="2.5" />
+        <path d="M-2 60c18-2 28-10 36-22s14-18 32-20" strokeWidth="4.5" />
+        <path d="M-2 40c10-2 16-8 22-18S32 4 44-2" strokeWidth="2.5" />
+      </g>
+      <path
+        d="M14 56a34 34 0 0 0 40-38"
+        fill="none"
+        stroke="var(--accent-ink)"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -73,6 +106,23 @@ export function App() {
   const [tab, setTab] = useState<DetailTab>('slices');
   const [exampleId, setExampleId] = useState(EXAMPLES[0].id);
   const [about, setAbout] = useState(false);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  // The PDF figure is always drawn on light map paper.
+  const [exporting, setExporting] = useState(false);
+  const phone = useMedia('(max-width: 700px)');
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'night' ? NIGHT.page : LIGHT.page);
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // private browsing: the theme falls back to the system setting next time
+    }
+  }, [theme]);
+  const palette = exporting || theme === 'light' ? LIGHT : NIGHT;
   const [tour, setTour] = useState(() => {
     try {
       return window.localStorage.getItem(TOUR_KEY) === null && !window.location.hash;
@@ -198,7 +248,17 @@ export function App() {
       return;
     }
     try {
-      const figure = svgRef.current ? await rasterise(svgRef.current, 2.5).catch(() => null) : null;
+      let pending: Promise<Figure> | null = null;
+      if (svgRef.current) {
+        // Redraw with the light palette, clone the drawing, and switch back before any paint.
+        flushSync(() => setExporting(true));
+        try {
+          pending = svgRef.current ? rasterise(svgRef.current, 2.5) : null;
+        } finally {
+          flushSync(() => setExporting(false));
+        }
+      }
+      const figure = pending ? await pending.catch(() => null) : null;
       const doc = buildReport({
         project,
         result: shown,
@@ -276,250 +336,334 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const log = (
+    <LogPanel
+      model={model}
+      settings={settings}
+      selection={selection}
+      onSelect={setSelection}
+      onModel={commitModel}
+      onSettings={commitSettings}
+    />
+  );
+  const governing = shown
+    ? settings.method === 'bishop'
+      ? shown.bishop.fos
+      : shown.fellenius.fos
+    : null;
+
+  const body =
+    tab === 'sensitivity' && critical ? (
+      <Sensitivity
+        curves={response?.sensitivity ?? null}
+        busy={analysis.busy}
+        method={settings.method === 'bishop' ? 'Bishop' : 'ordinary method'}
+      />
+    ) : !shown ? (
+      <p className="hint">Nothing to show until a slip circle has been analysed.</p>
+    ) : tab === 'slices' ? (
+      <SliceTable model={model} result={shown} picked={selectedSlice} onPick={setSelectedSlice} />
+    ) : tab === 'working' ? (
+      <Working model={model} result={shown} />
+    ) : tab === 'forces' ? (
+      <SliceForces model={model} result={shown} picked={selectedSlice} onPick={setSelectedSlice} />
+    ) : (
+      <Compare
+        result={shown}
+        settings={settings}
+        search={search}
+        other={response?.other ?? null}
+        busy={analysis.busy}
+      />
+    );
+
   return (
-    <div className="app" data-busy={analysis.busy ? 'true' : 'false'}>
-      <header className="masthead">
-        <div className="brand">
-          <Logo />
-          <div>
-            <h1>SlopeForge</h1>
-            <span>Slope stability · method of slices</span>
-          </div>
-        </div>
-        <label className="job">
-          <span>Section</span>
-          <TextField
-            label="Section title"
-            value={project.title}
-            onChange={(title) => commit({ ...project, title })}
-          />
-        </label>
-        <div className="actions" data-tour="actions">
-          <select
-            aria-label="Load an example"
-            value={exampleId}
-            onChange={(e) => {
-              const example = findExample(e.target.value);
-              if (!example) return;
-              setExampleId(example.id);
-              load(example.project);
-              window.history.replaceState(
-                null,
-                '',
-                window.location.pathname + window.location.search,
-              );
-            }}
-          >
-            <option value="" disabled>
-              Examples…
-            </option>
-            {EXAMPLES.map((e) => (
-              <option key={e.id} value={e.id} title={e.about}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'undo' })}
-            disabled={history.past.length === 0 && !history.anchor}
-            title="Undo (Ctrl+Z)"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'redo' })}
-            disabled={history.future.length === 0}
-            title="Redo (Ctrl+Shift+Z)"
-          >
-            Redo
-          </button>
-          <button type="button" onClick={() => fileInput.current?.click()}>
-            Open
-          </button>
-          <button type="button" onClick={save} title="Save as JSON (Ctrl+S)">
-            Save
-          </button>
-          <button type="button" onClick={() => void share()}>
-            Share link
-          </button>
-          <button type="button" className="solid" onClick={() => void pdf()}>
-            PDF report
-          </button>
-          <button
-            type="button"
-            onClick={() => setAbout(true)}
-            aria-label="About SlopeForge"
-            title="About and keys (?)"
-          >
-            ?
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            onChange={(e) => {
-              void open(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-        </div>
-      </header>
-
-      <div className="desk">
-        <LogPanel
-          model={model}
-          settings={settings}
-          selection={selection}
-          onSelect={setSelection}
-          onModel={commitModel}
-          onSettings={commitSettings}
-        />
-
-        <main className="sheet">
-          <div className="sheet-bar" data-tour="tools">
-            <span className="fig">Fig. 1</span>
-            <span className="fig-title">
-              Cross-section with {trial ? 'trial and critical' : 'critical'} slip circle
-            </span>
-            <span className="spacer" />
-            <label className="tick">
-              <input
-                type="checkbox"
-                checked={showMap}
-                onChange={(e) => setShowMap(e.target.checked)}
+    <PaletteContext.Provider value={palette}>
+      <TipProvider>
+        <div className="app" data-busy={analysis.busy ? 'true' : 'false'}>
+          <header className="masthead">
+            <div className="brand">
+              <Logo />
+              <div>
+                <h1>SlopeForge</h1>
+                <span>Slope stability by the method of slices</span>
+              </div>
+            </div>
+            <label className="job">
+              <span>Section</span>
+              <TextField
+                label="Section title"
+                value={project.title}
+                onChange={(title) => commit({ ...project, title })}
               />
-              Centre grid and F contours
             </label>
-            <label className="tick">
-              <input
-                type="checkbox"
-                checked={showSlices}
-                onChange={(e) => setShowSlices(e.target.checked)}
+            <div className="actions" data-tour="actions">
+              <MapSelect
+                className="examples"
+                label="Load an example"
+                placeholder="Examples"
+                value={exampleId}
+                options={EXAMPLES.map((e) => ({ value: e.id, label: e.name }))}
+                onChange={(id) => {
+                  const example = findExample(id);
+                  if (!example) return;
+                  setExampleId(example.id);
+                  load(example.project);
+                  window.history.replaceState(
+                    null,
+                    '',
+                    window.location.pathname + window.location.search,
+                  );
+                }}
               />
-              Slices
-            </label>
-          </div>
-          <div className="drawing" data-tour="drawing">
-            <Section
-              title={project.title}
-              model={model}
-              prepared={prepared}
+              <div className="group">
+                <Tip label="Undo" keys="Ctrl Z">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Undo"
+                    onClick={() => dispatch({ type: 'undo' })}
+                    disabled={history.past.length === 0 && !history.anchor}
+                  >
+                    <Undo2 aria-hidden="true" strokeWidth={1.5} />
+                  </button>
+                </Tip>
+                <Tip label="Redo" keys="Ctrl ⇧ Z">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Redo"
+                    onClick={() => dispatch({ type: 'redo' })}
+                    disabled={history.future.length === 0}
+                  >
+                    <Redo2 aria-hidden="true" strokeWidth={1.5} />
+                  </button>
+                </Tip>
+              </div>
+              <span className="divider" aria-hidden="true" />
+              <Menu.Root>
+                <Menu.Trigger className="btn">
+                  File
+                  <ChevronDown aria-hidden="true" strokeWidth={1.5} />
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Positioner sideOffset={6} align="start">
+                    <Menu.Popup className="popup file-menu">
+                      <Menu.Item className="popup-item" onClick={() => fileInput.current?.click()}>
+                        <FolderOpen aria-hidden="true" strokeWidth={1.5} />
+                        <span>Open a saved section</span>
+                      </Menu.Item>
+                      <Menu.Item className="popup-item" onClick={save}>
+                        <Save aria-hidden="true" strokeWidth={1.5} />
+                        <span>
+                          Save as JSON <kbd>Ctrl S</kbd>
+                        </span>
+                      </Menu.Item>
+                    </Menu.Popup>
+                  </Menu.Positioner>
+                </Menu.Portal>
+              </Menu.Root>
+              <button
+                type="button"
+                className="btn"
+                aria-label="Share link"
+                onClick={() => void share()}
+              >
+                <Link2 aria-hidden="true" strokeWidth={1.5} />
+                <span className="label-long">Share link</span>
+              </button>
+              <button type="button" className="btn primary" onClick={() => void pdf()}>
+                <FileDown aria-hidden="true" strokeWidth={1.5} />
+                PDF report
+              </button>
+              <span className="divider" aria-hidden="true" />
+              <div className="group">
+                <Tip label={theme === 'night' ? 'Light map' : 'Night map'}>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Night map"
+                    aria-pressed={theme === 'night'}
+                    onClick={() => setTheme(theme === 'night' ? 'light' : 'night')}
+                  >
+                    {theme === 'night' ? (
+                      <Sun aria-hidden="true" strokeWidth={1.5} />
+                    ) : (
+                      <Moon aria-hidden="true" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </Tip>
+                <Tip label="About and keys" keys="?">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setAbout(true)}
+                    aria-label="About SlopeForge"
+                  >
+                    <CircleHelp aria-hidden="true" strokeWidth={1.5} />
+                  </button>
+                </Tip>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={(e) => {
+                  void open(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </header>
+
+          <div className="desk">
+            {!phone && log}
+
+            <main className="sheet">
+              <div className="sheet-bar" data-tour="tools">
+                <span className="fig">Fig. 1</span>
+                <span className="fig-title">
+                  Cross-section with {trial ? 'trial and critical' : 'critical'} slip circle
+                </span>
+                <span className="spacer" />
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={showMap}
+                    onChange={(e) => setShowMap(e.target.checked)}
+                  />
+                  Centre grid and F contours
+                </label>
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={showSlices}
+                    onChange={(e) => setShowSlices(e.target.checked)}
+                  />
+                  Slices
+                </label>
+              </div>
+              <div className="drawing" data-tour="drawing">
+                <Section
+                  title={project.title}
+                  model={model}
+                  prepared={prepared}
+                  settings={settings}
+                  search={prepared ? search : null}
+                  critical={critical}
+                  trial={trial?.ok ? trial : null}
+                  showMap={showMap}
+                  showSlices={showSlices}
+                  selectedSlice={selectedSlice}
+                  onSelectSlice={setSelectedSlice}
+                  selection={selection}
+                  onSelect={setSelection}
+                  onPreviewModel={(m) =>
+                    dispatch({ type: 'preview', project: { ...project, model: m } })
+                  }
+                  onPreviewSettings={(patch) =>
+                    dispatch({
+                      type: 'preview',
+                      project: { ...project, settings: { ...settings, ...patch } },
+                    })
+                  }
+                  onSettle={() => dispatch({ type: 'settle' })}
+                  onCommitModel={commitModel}
+                  svgRef={svgRef}
+                />
+              </div>
+              <p className="caption">
+                Drag the square points to reshape the ground, the diamonds for layer boundaries and
+                the water table. Double-click a line to add a point, double-click a point to remove
+                it. Crosses are trial centres; the brown contours join centres with the same minimum
+                factor of safety, and the darker the tint, the lower F.
+              </p>
+
+              <Tabs.Root
+                className="details"
+                data-tour="details"
+                value={tab}
+                onValueChange={(value) => setTab(value as DetailTab)}
+              >
+                <Tabs.List className="tabs">
+                  {TABS.map((t) => (
+                    <Tabs.Tab key={t.id} value={t.id}>
+                      {t.label}
+                    </Tabs.Tab>
+                  ))}
+                  <Tabs.Indicator className="tab-indicator" />
+                </Tabs.List>
+                {TABS.map((t) => (
+                  <Tabs.Panel key={t.id} value={t.id} className="tab-body">
+                    {tab === t.id && body}
+                  </Tabs.Panel>
+                ))}
+              </Tabs.Root>
+            </main>
+
+            <Results
               settings={settings}
-              search={prepared ? search : null}
+              search={search}
               critical={critical}
-              trial={trial?.ok ? trial : null}
-              showMap={showMap}
-              showSlices={showSlices}
-              selectedSlice={selectedSlice}
-              onSelectSlice={setSelectedSlice}
-              selection={selection}
-              onSelect={setSelection}
-              onPreviewModel={(m) =>
-                dispatch({ type: 'preview', project: { ...project, model: m } })
-              }
-              onPreviewSettings={(patch) =>
-                dispatch({
-                  type: 'preview',
-                  project: { ...project, settings: { ...settings, ...patch } },
-                })
-              }
-              onSettle={() => dispatch({ type: 'settle' })}
-              onCommitModel={commitModel}
-              svgRef={svgRef}
+              trial={trial}
+              problems={prepared ? [] : (response?.problems ?? [])}
+              busy={analysis.busy}
+              elapsed={response?.elapsed ?? null}
+              onToggleTrial={toggleTrial}
             />
           </div>
-          <p className="caption">
-            Drag the square points to reshape the ground, the diamonds for layer boundaries and the
-            water table. Double-click a line to add a point, double-click a point to remove it.
-            Crosses are trial centres; contour lines join centres with the same minimum factor of
-            safety.
-          </p>
+          <footer className="colophon">
+            SlopeForge is a learning tool. Circular slip surfaces by the ordinary (Fellenius) and
+            Bishop simplified methods; not a substitute for a site-specific geotechnical assessment.
+            ·{' '}
+            <a href="https://github.com/WruceBayne29/slopeforge" target="_blank" rel="noreferrer">
+              Source and validation
+            </a>
+          </footer>
 
-          <div className="details" data-tour="details">
-            <div className="tabs" role="tablist">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  className={tab === t.id ? 'on' : ''}
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <div className="tab-body">
-              {tab === 'sensitivity' && critical ? (
-                <Sensitivity
-                  curves={response?.sensitivity ?? null}
-                  busy={analysis.busy}
-                  method={settings.method === 'bishop' ? 'Bishop' : 'ordinary method'}
-                />
-              ) : !shown ? (
-                <p className="hint">Nothing to show until a slip circle has been analysed.</p>
-              ) : tab === 'slices' ? (
-                <SliceTable
-                  model={model}
-                  result={shown}
-                  picked={selectedSlice}
-                  onPick={setSelectedSlice}
-                />
-              ) : tab === 'working' ? (
-                <Working model={model} result={shown} />
-              ) : tab === 'forces' ? (
-                <SliceForces
-                  model={model}
-                  result={shown}
-                  picked={selectedSlice}
-                  onPick={setSelectedSlice}
-                />
-              ) : (
-                <Compare
-                  result={shown}
-                  settings={settings}
-                  search={search}
-                  other={response?.other ?? null}
-                  busy={analysis.busy}
-                />
-              )}
-            </div>
-          </div>
-        </main>
-
-        <Results
-          settings={settings}
-          search={search}
-          critical={critical}
-          trial={trial}
-          problems={prepared ? [] : (response?.problems ?? [])}
-          busy={analysis.busy}
-          elapsed={response?.elapsed ?? null}
-          onToggleTrial={toggleTrial}
-        />
-      </div>
-      <footer className="colophon">
-        SlopeForge is a learning tool. Circular slip surfaces by the ordinary (Fellenius) and Bishop
-        simplified methods; not a substitute for a site-specific geotechnical assessment. ·{' '}
-        <a href="https://github.com/WruceBayne29/slopeforge" target="_blank" rel="noreferrer">
-          Source and validation
-        </a>
-      </footer>
-      {about && (
-        <About
-          onClose={() => setAbout(false)}
-          onTour={() => {
-            setAbout(false);
-            setTour(true);
-          }}
-        />
-      )}
-      {tour && <Tour onClose={endTour} />}
-      <Toasts />
-    </div>
+          {phone && (
+            <Drawer.Root open={sheet} onOpenChange={setSheet} swipeDirection="down">
+              <div className="phone-bar" data-tour="log">
+                <span className="phone-fos">
+                  F
+                  <b>
+                    {governing === null || governing === undefined ? '–' : governing.toFixed(3)}
+                  </b>
+                </span>
+                <Drawer.Trigger className="btn primary">
+                  <SlidersHorizontal aria-hidden="true" strokeWidth={1.5} />
+                  Strata and loads
+                </Drawer.Trigger>
+              </div>
+              <Drawer.Portal>
+                <Drawer.Backdrop className="sheet-backdrop" />
+                <Drawer.Viewport className="sheet-viewport">
+                  <Drawer.Popup className="sheet-popup">
+                    <div className="sheet-head">
+                      <Drawer.Title render={<h2 />}>Strata and loads</Drawer.Title>
+                      <Drawer.Close className="icon-btn" aria-label="Close">
+                        <X aria-hidden="true" strokeWidth={1.5} />
+                      </Drawer.Close>
+                    </div>
+                    {log}
+                  </Drawer.Popup>
+                </Drawer.Viewport>
+              </Drawer.Portal>
+            </Drawer.Root>
+          )}
+          <About
+            open={about}
+            onClose={() => setAbout(false)}
+            onTour={() => {
+              setAbout(false);
+              setTour(true);
+            }}
+          />
+          {tour && <Tour onClose={endTour} />}
+          <Toasts />
+        </div>
+      </TipProvider>
+    </PaletteContext.Provider>
   );
 }

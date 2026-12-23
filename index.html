@@ -8,6 +8,18 @@
       name="description"
       content="SlopeForge — free slope stability analysis in the browser: draw a slope and its soil layers, find the critical slip circle and factor of safety by Fellenius and Bishop, with the working shown."
     />
+    <meta name="theme-color" content="#eef1ec" />
+    <script>
+      // Set the colour theme before the first paint so the page does not flash.
+      try {
+        var t = localStorage.getItem('slopeforge-theme');
+        if (t !== 'light' && t !== 'night')
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'light';
+        document.documentElement.dataset.theme = t;
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    </script>
     <title>SlopeForge — slope stability analysis</title>
   </head>
   <body>
