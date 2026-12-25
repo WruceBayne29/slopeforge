@@ -198,6 +198,7 @@ so the drawing stays responsive while you drag.
 npm install
 npm run dev          # http://localhost:5173
 npm run check        # lint, format, tests, build
+npm run build:offline  # one HTML file that opens without internet: offline/SlopeForge.html
 npm run coverage     # coverage, with thresholds on src/engine
 npm run validation   # regenerate VALIDATION.md
 npm run e2e          # Playwright end-to-end checks against the live site
