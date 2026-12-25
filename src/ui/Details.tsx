@@ -413,7 +413,7 @@ export function SliceForces({
               <tr key={k}>
                 <td>
                   {k}
-                  {note && <small className="note">{note}</small>}
+                  {note && <small className="row-note">{note}</small>}
                 </td>
                 <td>{v}</td>
               </tr>
