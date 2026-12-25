@@ -51,7 +51,12 @@ const setField = async (label, value) => {
 const choose = async (label, value, p = page) => {
   await p.locator(`[data-select="${label}"]`).click();
   await p.locator(`.popup-item[data-value="${value}"]`).click();
-  await p.waitForSelector('.popup', { state: 'detached' }).catch(() => {});
+  // Closed menus stay in the page but hidden, so wait until none is visible.
+  await p.waitForFunction(
+    () => [...document.querySelectorAll('.popup')].every((e) => !e.checkVisibility()),
+    null,
+    { timeout: 5000 },
+  );
 };
 const example = async (id) => {
   await choose('Load an example', id);
@@ -79,11 +84,21 @@ try {
     'first visit starts the tour',
     (await page.locator('.tour-card h2').textContent()) === 'The section',
   );
+  const cardOnScreen = async () => {
+    const card = await page.locator('.tour-card').boundingBox();
+    const { width, height } = page.viewportSize();
+    return (
+      card.x >= 0 && card.y >= 0 && card.x + card.width <= width && card.y + card.height <= height
+    );
+  };
   let steps = 1;
+  let onScreen = await cardOnScreen();
   while ((await page.locator('.tour-card button.primary').textContent()) === 'Next') {
     await page.locator('.tour-card button.primary').click();
+    onScreen = (await cardOnScreen()) && onScreen;
     steps++;
   }
+  check('every tour card is fully on screen', onScreen);
   check('the tour has five stops', steps === 5, `${steps}`);
   await page.locator('.tour-card button.primary').click();
   check('the tour closes', (await page.locator('.tour-card').count()) === 0);
@@ -447,6 +462,15 @@ try {
   check(
     'the forces on the picked slice are drawn',
     (await page.locator('.fbd svg').textContent()).includes('Slice 10 of'),
+  );
+  check(
+    'the notes on the slice stay in their table rows',
+    await page
+      .locator('.forces .row-note')
+      .evaluateAll(
+        (notes) =>
+          notes.length > 0 && notes.every((n) => getComputedStyle(n).position === 'static'),
+      ),
   );
   await button('Next →').click();
   check(

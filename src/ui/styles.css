@@ -1241,7 +1241,7 @@ figure {
   white-space: nowrap;
 }
 
-.calc.plain small.note {
+.calc.plain small.row-note {
   display: block;
   font-size: 12px;
   line-height: 16px;
@@ -1546,8 +1546,9 @@ kbd {
 }
 
 .tour-card.note {
-  translate: none;
-  transform: none;
+  /* 0, not none: the CSS minifier drops `translate: none`, which pushed the card off screen. */
+  translate: 0 0;
+  transition: none;
 }
 
 .tour-card small {
